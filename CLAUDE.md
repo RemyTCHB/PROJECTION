@@ -108,6 +108,6 @@ sync when a rule changes.
 - 2026 is loaded once from the sheet (`web/tools/sheet_to_load.py` makes the load file) after the owner posts the last
   costs. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
 - The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
-- Access is by role and person (Access Panel), Managers only until the owner decides. Setup: `web/SETUP.md`.
+- Access is for managers only (owner, 2026-12-26): each is added by email in the Access Panel ("Same As Managers"); the Hub team list is supported but not connected. Setup: `web/SETUP.md`.
 - Vercel (root directory `web`) and Streamlit both deploy from the default branch, so a push there updates both.
 - The repository is public: no real names, emails, rows or keys in `web/`; tests and screenshots use made-up data.

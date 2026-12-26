@@ -75,4 +75,9 @@ test('the access panel: a Team Leader gets just what they are given, live', asyn
   await go(alex, 'funnel'); await alex.waitForSelector('text=All Stages'); assert.ok(!/Cost Vs Profit|Cost \/ Stage|Profit \/ Stage/.test(await alex.textContent('main')));
   await owner.getByLabel('lead revenues').selectOption('none'); await owner.getByLabel('lead funnel').selectOption('none'); await owner.click('text=Save Access'); await alex.waitForSelector("text=doesn't have access"); await alex.context().close();
 });
+test('someone outside the Hub gets the same access as managers in one click', async () => {
+  await go(owner, 'access'); await owner.getByPlaceholder('Add a person').fill('new.boss@totalchb.com'); await owner.click('text=Add Person'); await owner.click('text=Same As Managers'); await owner.click('text=Save Access'); await toast(owner, 'Access saved');
+  const boss = await open('new.boss', 'New Boss'); await boss.waitForSelector('header nav a'); assert.equal(await boss.locator('header nav a').count(), 8); await boss.click('[aria-label="Your menu"]'); await boss.waitForSelector('text=Access Panel');
+  if (process.env.SHOT) { await owner.waitForTimeout(300); await owner.screenshot({ path: process.env.SHOT }); } await boss.context().close();
+});
 test('no errors in any browser', () => assert.deepEqual(errors, []));
