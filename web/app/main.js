@@ -3,7 +3,7 @@ import { boot, dataReady, now, signIn, signOut, useStore } from './data.js';
 import { Btn, Dialog, Icon, ask } from './ui.js';
 import { clock, stamp } from './format.js';
 import { ARCHIVED, ROLES } from '../engine/access.js';
-import { Projections, hasUnsaved } from './projections.js';
+import { Projections, forgetDrafts, hasUnsaved } from './projections.js';
 import { RowsPage } from './tables.js';
 import { Pta } from './pta.js';
 import { Funnel } from './funnel.js';
@@ -49,7 +49,7 @@ function Team({ onClose }) {
 function Menu() {
   const s = useStore(), [open, set] = useState(false), [win, setWin] = useState(''), ref = useAway(open, () => set(false)), pick = (f) => () => { set(false); f(); };
   const item = (icon, text, f) => html`<button type="button" class="g-item" onClick=${pick(f)}><${Icon} name=${icon} size=${16} />${text}</button>`;
-  const leave = async () => { if (await ask({ title: 'Sign Out?', text: hasUnsaved() ? 'You have projection changes that are not saved. They will be lost.' : "You'll need your Google account to come back in.", ok: 'Sign Out' })) signOut(); };
+  const leave = async () => { if (await ask({ title: 'Sign Out?', text: hasUnsaved() ? 'You have projection changes that are not saved. They will be lost.' : "You'll need your Google account to come back in.", ok: 'Sign Out' })) { forgetDrafts(); signOut(); } };
   return html`<div class="drop" ref=${ref}><button type="button" class="photo" aria-label="Your menu" onClick=${() => set(!open)}><${Face} p=${s.me} /></button>
     ${open && html`<div class="panel g-pop end menu"><div class="who"><${Face} p=${s.me} /><span><b>${s.me.name}</b><small>${s.me.email}</small><em>${roleText(s.me)}</em></span></div><div class="phone"><${Theme} words /></div><hr />
       <div class="phone">${item('users', `Who's Online (${onlineNow(s).length})`, () => setWin('online'))}</div>

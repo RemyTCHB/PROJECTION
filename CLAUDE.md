@@ -109,6 +109,12 @@ sync when a rule changes.
   costs. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
 - The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
 - Access is for managers only (owner, 2026-12-26): each is added by email in the Access Panel ("Same As Managers"); the Hub team list is supported but not connected. Setup: `web/SETUP.md`.
+- Projections is a live planner (owner, 2026-12-26; `web/engine/planner.js`, `web/app/projections.js`): one plan per quarter kept by month (whole
+  deals and spend per month; quarter = its months). Always true: spend = deals × cost per deal, revenue = deals × average deal. It replaces the
+  one-driver-per-source model, Apply Changes and the profit-target plans above; those stay only to open older saves (`fromClassic`), for the
+  Backtest and for the parity tests. The base is any run of finished months (default: the finished months of the quarter before), scaled to a
+  full quarter. Sources with no current spend are planned in Follow Up, except ones that never cost anything (SELF GEN, Referral).
+  Check The Base flags one-time deals and costs, each with a one-click fix; nothing is changed silently.
 - KPIs, PTA and Funnel are put away (owner, 2026-12-26: they will live in another app): `ARCHIVED` in `web/engine/access.js`. Their code and data
   stay; nothing in this app may depend on KPIs. The tool is costs, revenues and projections only.
 - Vercel (root directory `web`) and Streamlit both deploy from the default branch, so a push there updates both.

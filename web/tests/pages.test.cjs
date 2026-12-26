@@ -33,29 +33,47 @@ test('delete with undo', async () => {
   await owner.getByLabel('Delete row').first().click(); await toast(owner, '1 row deleted'); assert.notEqual(await n(), was);
   await owner.locator('.g-toast button').click(); await owner.waitForFunction((x) => document.querySelector('.stat b').textContent === x, was);
 });
+const num = async (p, l) => Number((await p.getByLabel(l, { exact: true }).inputValue()).replace(/[$,]/g, '')), profit = async (p) => Number((await p.locator('.dock .now b').first().textContent()).replace(/[$,]/g, ''));
 test('a new deal changes the projections page live', async () => {
-  await go(morgan, 'projections'); const before = await tile(morgan, 'Revenue So Far').catch(() => null);
+  await go(morgan, 'projections'); const actual = () => morgan.locator('table.plan').first().locator('tr.tot td').last().textContent(), before = await actual();
   await go(owner, 'revenues'); await owner.click('text=Add Deal'); const d = owner.locator('dialog'), f = (l) => d.locator('label', { hasText: l }).locator('input').first();
   await d.getByRole('button', { name: 'Save', exact: true }).click(); await d.locator('text=Revenue is needed.').waitFor();
   const today = await owner.evaluate(() => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format());
   await f('Date Closed').fill(today); await f('Address').fill('77 Test Way'); await f('Source').fill('Website SEO'); await f('Revenue').fill('100000'); await f('Exit Strategy').fill('Wholesale'); await owner.keyboard.press('Escape');
   await d.getByRole('button', { name: 'Save', exact: true }).click(); await toast(owner, 'Deal added');
-  if (before) await morgan.waitForFunction((x) => ![...document.querySelectorAll('.tile')].some((t) => t.textContent.includes('Revenue So Far') && t.textContent.includes(x)), before);
+  await morgan.waitForFunction((x) => [...document.querySelectorAll('table.plan')][0].querySelector('tr.tot td:last-child').textContent !== x, before);
 });
-test('projections: type, apply, save, and a conflict is caught', async () => {
-  await go(owner, 'projections'); const row = (p) => p.locator('table.edit').first().locator('tbody tr').first(), name = await row(owner).locator('td').first().textContent();
-  await typeIn(owner, `${name} deals`, 11); assert.ok(await owner.getByRole('button', { name: 'Save', exact: true }).isDisabled()); await owner.click('text=Apply Changes');
-  assert.equal(await owner.getByLabel(`${name} deals`, { exact: true }).inputValue(), '11'); assert.match(await row(owner).textContent(), /Deals/);
-  await typeIn(morgan, `${name} deals`, 5); await morgan.click('text=Apply Changes');
-  await owner.getByRole('button', { name: 'Save', exact: true }).click(); await toast(owner, 'Saved version #1');
-  await morgan.waitForSelector('text=saved version #1 while you were working'); assert.equal(await morgan.getByLabel(`${name} deals`, { exact: true }).inputValue(), '5');
-  await morgan.getByRole('button', { name: 'Save', exact: true }).click(); await morgan.click('text=Save Mine On Top'); await toast(morgan, 'Saved version #2');
-  await owner.waitForFunction((l) => document.querySelector(`[aria-label="${l}"]`).value === '5', `${name} deals`);  // not editing, so it follows
-  await owner.click('text=Saved Versions'); await owner.locator('dialog tbody tr').nth(1).locator('button').click(); assert.equal(await owner.getByLabel(`${name} deals`, { exact: true }).inputValue(), '11'); await owner.click('button:has-text("Discard")');
+const S1 = 'Search Ads North';
+test('the planner: every number follows at once, undo and redo, month by month agrees', async () => {
+  await go(owner, 'projections'); await owner.locator('.g-tabs button', { hasText: 'Next' }).click(); await owner.waitForSelector('text=Not saved yet'); const p0 = await profit(owner), n = await num(owner, `${S1} deals`), spend = await num(owner, `${S1} spend`), avg = await num(owner, `${S1} average deal`);
+  await owner.getByLabel(`One more: ${S1} deals`).click(); assert.equal(await num(owner, `${S1} deals`), n + 1); const cpd = spend / n; assert.ok(Math.abs(await num(owner, `${S1} spend`) - spend - cpd) < 2); assert.ok(Math.abs(await profit(owner) - (p0 + avg - cpd)) < avg);
+  await typeIn(owner, `${S1} average deal`, 20000); assert.equal(await num(owner, `${S1} revenue`), (n + 1) * 20000);
+  await owner.getByTitle('Undo').click(); await owner.getByTitle('Undo').click(); assert.equal(await profit(owner), p0); await owner.getByTitle('Redo').click(); assert.equal(await num(owner, `${S1} deals`), n + 1); await owner.locator('h2').first().click(); await owner.keyboard.press('Control+z'); assert.equal(await profit(owner), p0);
+  await owner.click('text=Month By Month'); await typeIn(owner, `${S1} Jan deals`, 9); const months = await Promise.all(['Jan', 'Feb', 'Mar'].map((m) => num(owner, `${S1} ${m} deals`))); await owner.locator('.g-tabs button', { hasText: /^Quarter$/ }).click(); assert.equal(await num(owner, `${S1} deals`), months.reduce((x, y) => x + y)); assert.equal(months[0], 9); await owner.getByTitle('Undo').click();
+});
+test('target: close the gap, a locked source stays put', async () => {
+  const p0 = await profit(owner), n = await num(owner, `${S1} deals`); await typeIn(owner, 'Target', Math.round(p0 + 25000)); await owner.getByLabel(`Lock ${S1}`).click(); await owner.click('text=Close The Gap'); await owner.waitForSelector('dialog >> text=Total Deals'); await owner.click('text=Use This Plan');
+  assert.ok(await profit(owner) > p0); assert.equal(await num(owner, `${S1} deals`), n);
+});
+test('exits, checks and leaving a source out', async () => {
+  await owner.getByLabel(`Exits of ${S1}`).click(); await owner.getByLabel(`Add an exit to ${S1}`).selectOption('Buy & Hold'); await owner.getByLabel(`One more: ${S1} Buy & Hold deals`).click(); assert.equal(await num(owner, `${S1} Buy & Hold deals`), 1);
+  const left = await owner.locator('.check1:not(.done)').count(); if (left) { await owner.locator('.check1:not(.done) button').first().click(); assert.equal(await owner.locator('.check1:not(.done)').count(), left - 1); }
+  await owner.getByLabel('Exits of Direct Mail').click(); await owner.click('text=Leave Direct Mail Out'); assert.equal(await owner.getByLabel('Direct Mail deals', { exact: true }).count(), 0); await owner.getByTitle('Undo').click(); assert.equal(await owner.getByLabel('Direct Mail deals', { exact: true }).count(), 1);
+});
+test('unsaved work survives a refresh; saving is shared; a conflict is caught; versions open', async () => {
+  const p1 = await profit(owner); owner.on('dialog', (x) => x.accept()); await owner.reload(); await owner.waitForSelector('header nav'); await owner.locator('.g-tabs button', { hasText: 'Next' }).click(); await owner.waitForSelector('text=Your unsaved changes from last time'); assert.equal(await profit(owner), p1);
+  await morgan.locator('.g-tabs button', { hasText: 'Next' }).click(); await morgan.waitForSelector('text=Not saved yet'); await morgan.getByLabel(`One more: ${S1} deals`).click(); const mine = await profit(morgan);
+  const save = async (p) => { await p.locator('.dock').getByRole('button', { name: 'Save' }).click(); await p.locator('dialog >> text=Save Version').click(); };
+  await save(owner); await toast(owner, 'Saved version #1'); await morgan.waitForSelector('text=saved version #1 while you were working'); await save(morgan); await morgan.click('text=Save Mine On Top'); await toast(morgan, 'Saved version #2');
+  await owner.waitForFunction((x) => Number(document.querySelector('.dock .now b').textContent.replace(/[$,]/g, '')) === x, mine);
+  await owner.click('text=Saved Versions'); await owner.locator('dialog tbody tr').nth(1).locator('button').click(); assert.equal(await profit(owner), p1); await owner.locator('.dock >> text=Discard').click(); await owner.locator('.g-window').getByText('Discard', { exact: true }).last().click(); await owner.waitForFunction((x) => Number(document.querySelector('.dock .now b').textContent.replace(/[$,]/g, '')) === x, mine);
+});
+test('presenting hides the controls, and Escape brings them back', async () => {
+  await owner.click('button:has-text("Present")'); await owner.locator('header').waitFor({ state: 'hidden' }); assert.equal(await owner.locator('.numcell').count(), 0); await owner.keyboard.press('Escape'); await owner.waitForSelector('header nav a');
 });
 test('reorder by dragging', async () => {
-  await owner.click('text=Reorder Sources'); const items = owner.locator('.sortlist li'), first = await items.nth(0).locator('.t').textContent(), a = await items.nth(0).locator('.grip').boundingBox(), b = await items.nth(2).boundingBox();
-  await owner.mouse.move(a.x + 8, a.y + 8); await owner.mouse.down(); await owner.mouse.move(a.x + 8, b.y + 20, { steps: 6 }); await owner.mouse.up(); assert.equal(await items.nth(2).locator('.t').textContent(), first); await owner.click('dialog >> text=Done'); await owner.click('button:has-text("Discard")');
+  await owner.locator('button', { hasText: /^Reorder$/ }).click(); const items = owner.locator('.sortlist').first().locator('li'); await items.nth(2).locator('.grip').waitFor(); await owner.waitForTimeout(300); const first = await items.nth(0).locator('.t').textContent(), a = await items.nth(0).locator('.grip').boundingBox(), b = await items.nth(2).boundingBox();
+  await owner.mouse.move(a.x + 8, a.y + 8); await owner.mouse.down(); await owner.mouse.move(a.x + 8, b.y + 20, { steps: 6 }); await owner.mouse.up(); assert.equal(await items.nth(2).locator('.t').textContent(), first); await owner.click('dialog >> text=Done'); await owner.getByTitle('Undo').click();
 });
 test('upload: names and phones are ignored, repeats skipped, and it can be undone', async () => {
   await go(owner, 'revenues'); const csv = 'Date Closed,Full Name,Phone,Source,Address,Revenue,Exit Strategy\n2/1/2026,"Doe, Jane",555-0100,Website SEO,"1 A St, City","$1,200",Wholesale\n2/2/2026,Sam,555,Website SEO,2 A St,900,Novation\nbad,Sam,5,Website SEO,3 A St,1,Wholesale\n';

@@ -1,11 +1,11 @@
 // Projection versions, settings and the access panel.
 import { DEFAULT_SETTINGS, LOOKBACKS } from '../../engine/config.js';
 import { DEFAULT_ACCESS, cleanAccess } from '../../engine/access.js';
-import { normalize } from '../../engine/plan.js';
+import { normalizeAny } from '../../engine/planner.js';
 import { parseDate } from '../../engine/rows.js';
 import { accessConfig, accessDoc, audit, db, isOwner, refuse, resolve } from './base.js';
 
-const payload = (x) => { try { return normalize(x); } catch (e) { return refuse(400, e.message); } };
+const payload = (x) => { try { return normalizeAny(x); } catch (e) { return refuse(400, e.message); } };
 async function addVersion(who, p, note, base) {
   const ref = db().doc(`projections/${p.quarter_id}`);
   return db().runTransaction(async (tx) => {

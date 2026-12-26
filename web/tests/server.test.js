@@ -100,6 +100,8 @@ test('projections: versions, conflicts, import', async () => {
   assert.equal((await call(MGR, 'projection', { action: 'import', data: { projection_revisions: [{ payload: { quarter_id: 'nope' } }] } })).status, 400);
   assert.equal((await call(MGR, 'projection', { action: 'import', data: { projection_revisions: [{ payload: { ...p, quarter_id: '2026-Q1' }, note: 'Original' }] } })).saved[0].version, 1);
   assert.equal(await read(LEAD, 'projections/2026-Q4'), 403);
+  const plan = { v: 2, quarter_id: '2027-Q1', base: { from: '2026-10', to: '2026-11' }, target: { kind: 'profit', value: 5 }, sources: [{ source: 'A', kind: 'marketing', cpd: 10, deals: [1, 0, 0], spend: [10, 0, 0], exits: [{ exit: 'Wholesale', deals: 1, avg: 5 }], locked: false }], non: [], fixed: [] };
+  assert.equal((await call(MGR, 'projection', { action: 'save', payload: plan, base: 0 })).version, 1); assert.equal((await call(MGR, 'projection', { action: 'save', payload: { ...plan, sources: [{ ...plan.sources[0], deals: [1.5, 0, 0] }] }, base: 1 })).status, 400);
 });
 test('settings are checked', async () => {
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 2, active_sources: ['PPC A'] } })).status, 200);
