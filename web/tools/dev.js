@@ -9,7 +9,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 process.env.GCLOUD_PROJECT ||= 'demo-projection';
 process.env.OWNER_EMAILS ||= 'owner@totalchb.com';
 process.env.FIREBASE_WEB_CONFIG ||= JSON.stringify({ projectId: process.env.GCLOUD_PROJECT, apiKey: 'demo', authDomain: 'demo', emulators: true });
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const { default: api } = await import('../api/[op].js');
 
 export function start(port = Number(process.env.PORT) || 4173) {

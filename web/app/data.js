@@ -11,7 +11,12 @@ export const store = { phase: 'boot', message: '', me: null, perms: null, team: 
 const subs = new Set();
 let queued = false;
 export function changed() { store.version += 1; if (!queued) { queued = true; queueMicrotask(() => { queued = false; for (const f of subs) f(); }); } }
-export function useStore() { const [, set] = useState(0); useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); return () => subs.delete(f); }, []); return store; }
+export function useStore() {
+  const [, set] = useState(0), seen = store.version;
+  // anything that changed between drawing and listening is drawn again, or the page could stay on an old screen
+  useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); if (store.version !== seen) f(); return () => subs.delete(f); }, []);
+  return store;
+}
 export const now = () => Date.now() + store.offset;
 
 let auth, base, emulators = false;

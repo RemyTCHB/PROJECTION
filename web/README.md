@@ -6,7 +6,7 @@ in the app and everyone sees each change at once. Setup: [SETUP.md](SETUP.md).
 | Folder | What it holds |
 | --- | --- |
 | `engine/` | Every calculation, no page code. Shared by the page, the server and the tests |
-| `app/`, `css/`, `index.html` | The page (Preact + htm, no build step). `css/tokens.css`, `css/glass.css`, `vendor/glass.js` are the Hub's app kit, unchanged |
+| `app/`, `css/`, `index.html` | The page (Preact + htm, no build step). `css/tokens.css`, `css/glass.css`, `vendor/glass.js` are the Hub's app kit; the only change is that fonts come from `css/fonts/` |
 | `api/[op].js`, `api/_lib/` | The server: one Vercel function. Every change goes through it and is checked against the person's access |
 | `firebase/firestore.rules` | People only read, and only what their access allows |
 | `vendor/` | Preact and Firebase, bundled by `tools/vendor.sh` |

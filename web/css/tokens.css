@@ -1,8 +1,8 @@
 /* TCHB App Kit: the Universal Team Hub's design tokens, copied from RemyTCHB/HUB app/app.dc.html.
    Every internal app loads this first (docs/APP-STANDARD.md). Set data-theme="dark" on <html> for dark mode
    (light is the default) and data-company="kpi" for KPI DRIVER. Keep in step with the hub: when the hub's tokens
-   change, regenerate this file from it. Fonts: Baloo 2 (display) and Nunito Sans (body), from Google Fonts. */
-@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito+Sans:wght@400;600;700&display=swap');
+   change, regenerate this file from it. Fonts: Baloo 2 (display) and Nunito Sans (body), from css/fonts.css here, so the
+   page never waits for Google Fonts. */
 
 /* Total Cash Home Buyers — color tokens
    Official palette via Brandfetch (brandfetch.com/totalchb.com):
