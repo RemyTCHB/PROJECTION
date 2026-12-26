@@ -1,0 +1,30 @@
+rules_version = '2';
+// Projection Tool. Paste into Firebase console > Firestore > Rules.
+// People only read, and only what their access allows (access/{email}, written by the server and valid for an hour).
+// Every change goes through the server, which checks permissions again.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function mine() { return get(/databases/$(database)/documents/access/$(request.auth.token.email.lower())).data; }
+    function may(what) { return signedIn() && mine().until > request.time && mine().reads[what] == true; }
+    function anyone() { return signedIn() && mine().until > request.time && mine().any == true; }
+
+    match /costs/{doc} { allow read: if may('costs'); }
+    match /revenues/{doc} { allow read: if may('revenues'); }
+    match /kpis/{doc} { allow read: if may('kpis'); }
+    match /projections/{quarter} {
+      allow read: if may('projections');
+      match /versions/{version} { allow read: if may('projections'); }
+    }
+    match /settings/{doc} { allow read: if anyone(); }
+    match /audit/{doc} { allow read: if signedIn() && mine().until > request.time && mine().manage == true; }
+    match /access/{email} { allow get: if signedIn() && request.auth.token.email.lower() == email; }
+    // Who's Online: each person writes only their own entry
+    match /presence/{email} {
+      allow read: if anyone();
+      allow write: if anyone() && request.auth.token.email.lower() == email
+        && request.resource.data.keys().hasOnly(['name', 'photo', 'dept', 'devices']);
+    }
+    // everything else (meta/, trash/) is for the server only
+  }
+}
