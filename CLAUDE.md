@@ -1,6 +1,9 @@
 # CLAUDE.md — Projection Tool (Total Cash Home Buyers)
 
-Streamlit app over the live Google Sheet "Projection" (ID `19RJ-hCH0rlOXJpHrnjDY_j_cDu_N4nA2uUuVxagQues`).
+**The app is `web/`** (Vercel + Firebase), live at https://tchb-projections.totalchb.com; start with "The web app" section below.
+The Streamlit app is retired (owner, 2026-12-26): `app.py` only points to the new address. The rest of the Python code is kept as the reference
+behind `web/tests/parity.test.js`, and its rules below still define the numbers. It read the Google Sheet "Projection"
+(ID `19RJ-hCH0rlOXJpHrnjDY_j_cDu_N4nA2uUuVxagQues`), which is now an archive.
 The approved plan, with full metric definitions, is the source of truth for scope; keep this file in
 sync when a rule changes.
 
@@ -98,15 +101,14 @@ sync when a rule changes.
   a settings change rebuilds the data from that read without reading the sheet again (`ui/state.py`).
 - Streamlit Cloud's daily preview screenshot (shown on its loading / wake-up screen) is taken by a headless browser:
   `app.py` shows it the logo alone (`?splash=1` to check); the first data load of a session also shows the logo.
-- Every push to this branch redeploys https://tchb-projection.streamlit.app/: test before pushing.
+- Every push to this branch redeploys the live web app: test before pushing.
 - Run `uv run pytest` and `uv run ruff check .` before committing. Regenerate `requirements.txt` when
   dependencies change.
 
 ## The web app (`web/`; owner's decision, 2026-12-25)
-- Replaces the Streamlit app and the Google Sheet: data is entered in the app (Vercel + Firebase, projections.totalchb.com),
-  following the Hub's `docs/APP-STANDARD.md`. Streamlit keeps running until the owner approves the switch.
-- 2026 is loaded once from the sheet (`web/tools/sheet_to_load.py` makes the load file) after the owner posts the last
-  costs. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
+- Replaces the Streamlit app and the Google Sheet: data is entered in the app (Vercel + Firebase, tchb-projections.totalchb.com),
+  following the Hub's `docs/APP-STANDARD.md`. The switch was made 2026-12-26.
+- 2026 was loaded once from the sheet in December 2026; the sheet is no longer read. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
 - The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
 - Members are added by hand on Team Members (owner, 2026-12-27; `web/app/team.js`, `engine/access.js`): View Only, Can Edit or per page, plus See Costs And Profit and
   Manage Team Members. No Hub, no roles. The owner is `OWNER_EMAILS` in Vercel. Setup: `web/SETUP.md`.
@@ -125,5 +127,5 @@ sync when a rule changes.
 - Help is `web/app/help.js`; its worked example is tested. Keep it in step with any change to how projecting works.
 - KPIs, PTA, Funnel and Backtest are put away (owner, 2026-12-26/27: the first three will live in another app): `ARCHIVED` in `web/engine/access.js`. Their code and data
   stay; nothing in this app may depend on KPIs. The tool is costs, revenues and projections only.
-- Vercel (root directory `web`) and Streamlit both deploy from the default branch, so a push there updates both.
+- Vercel (root directory `web`) deploys from the default branch.
 - The repository is public: no real names, emails, rows or keys in `web/`; tests and screenshots use made-up data.

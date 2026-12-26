@@ -1,12 +1,16 @@
 # Projection Tool — Total Cash Home Buyers
 
+**The app is in [`web/`](web/README.md)**, live at https://tchb-projections.totalchb.com. Every push to this branch redeploys it.
+
+The Streamlit app described below is retired: `app.py` now only points to the new address. Its Python engine is kept as the
+reference for the web app's calculations.
+
+---
+
 Quarterly **Projections**, **Production Trend Analysis (PTA)** and lead **Funnel** for the
 company's live Google Sheet "Projection". The sheet is the source of truth and is read **read-only**
 through a Google service account. Projections, overrides and settings live in the app's own
 database, never in the sheet.
-
-Live (private, invited team only): https://tchb-projection.streamlit.app/ — deployed from this branch; every push
-redeploys it.
 
 ## What's in it
 
