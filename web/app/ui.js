@@ -1,6 +1,8 @@
 // The small shared pieces every page uses.
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/ui.js';
-import { parseMoney } from '../engine/rows.js';
+import { parseDate, parseMoney } from '../engine/rows.js';
+import { addMonths, daysIn, lastDay } from '../engine/periods.js';
+import { day as showDay, easternDay } from './format.js';
 
 export { html };
 const PATHS = {
@@ -24,10 +26,10 @@ export const Empty = ({ children }) => html`<div class="empty">${children}</div>
 
 /** cols: [{h, l (left), title, group}] or plain strings; rows: [{key, cls, cells}] or arrays. The first column is left and sticks. */
 export function Table({ cols, rows, groups, cls = '', left = [0] }) {
-  const cs = cols.map((c) => (typeof c === 'string' ? { h: c } : c));
+  const cs = cols.map((c) => (typeof c === 'string' ? { h: c } : c)), over = (groups || []).flatMap(([t, n]) => Array(n).fill(t)), labelOf = (i) => [over[i], cs[i]?.h].filter(Boolean).join(' ');
   return html`<div class="tw"><table class=${`sheet ${cls}`}><thead>${groups && html`<tr class="groups">${groups.map(([t, n], i) => html`<th key=${i} colspan=${n}>${t}</th>`)}</tr>`}
     <tr>${cs.map((c, i) => html`<th key=${i} class=${left.includes(i) ? 'l' : ''} title=${c.title}>${c.h}</th>`)}</tr></thead>
-    <tbody>${rows.map((r, n) => { const x = Array.isArray(r) ? { cells: r } : r; return html`<tr key=${x.key ?? n} class=${x.cls || ''} onClick=${x.onClick}>${x.cells.map((c, i) => html`<td key=${i} class=${left.includes(i) ? 'l' : ''}>${c}</td>`)}</tr>`; })}</tbody></table></div>`;
+    <tbody>${rows.map((r, n) => { const x = Array.isArray(r) ? { cells: r } : r; return html`<tr key=${x.key ?? n} class=${x.cls || ''} onClick=${x.onClick}>${x.cells.map((c, i) => html`<td key=${i} class=${left.includes(i) ? 'l' : ''} data-l=${labelOf(i)}>${c}</td>`)}</tr>`; })}</tbody></table></div>`;
 }
 
 export function Dialog({ title, onClose, children, wide = false, actions }) {
@@ -59,6 +61,38 @@ export function Pick({ value, onChange, options, id, onKeyDown, onBlur, autoFocu
   return html`<input ref=${box} id=${id} value=${value} placeholder=${placeholder} autocomplete="off" autoFocus=${autoFocus} class=${invalid ? 'g-invalid' : ''} role="combobox" aria-expanded=${String(show)}
       onFocus=${() => { setTyped(false); setOpen(true); }} onClick=${() => setOpen(true)} onInput=${(e) => { setTyped(true); setAt(-1); setOpen(true); onChange(e.target.value, false); }} onKeyDown=${key} onBlur=${(e) => { setOpen(false); onBlur?.(e); }} />
     ${show && html`<div class="g-pop pick" popover="manual" ref=${pop} role="listbox">${shown.map((o, i) => html`<button type="button" key=${o} class=${`g-item ${i === at ? 'at' : ''}`} role="option" aria-selected=${String(o === value)} onMouseDown=${(e) => { e.preventDefault(); pick(o); }}>${o}</button>`)}</div>`}`;
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** A date you type or pick from a glass calendar. value and onChange use text like 11/30/2026; onChange(text, picked). */
+export function DateField({ value, onChange, id, invalid, onKeyDown, onBlur, autoFocus, monthEnd = false, disabled, label }) {
+  const parsed = parseDate(value) || '', today = easternDay(Date.now()), [open, setOpen] = useState(false), [at, setAt] = useState(''), [years, setYears] = useState(false), box = useRef(), pop = useRef();
+  const focus = at || (parsed || today).slice(0, 10), month = focus.slice(0, 7), first = new Date(`${month}-01T00:00:00Z`).getUTCDay(), n = daysIn(month), iso = (d) => `${month}-${String(d).padStart(2, '0')}`;
+  const show = () => { if (!disabled) { setAt(''); setYears(false); setOpen(true); } }, hide = () => { setOpen(false); setAt(''); };
+  const pick = (d) => { onChange(showDay(d), true); hide(); }, step = (days) => { const u = new Date(`${focus}T00:00:00Z`); u.setUTCDate(u.getUTCDate() + days); setAt(u.toISOString().slice(0, 10)); }, turn = (k) => { const m = addMonths(month, k); setAt(`${m}-${String(Math.min(Number(focus.slice(8)), daysIn(m))).padStart(2, '0')}`); };
+  useLayoutEffect(() => {
+    const p = pop.current; if (!p) return undefined;
+    const r = box.current.getBoundingClientRect(), w = 300, h = 372, up = innerHeight - r.bottom < h + 12 && r.top > innerHeight - r.bottom;
+    p.showPopover?.(); Object.assign(p.style, { width: `${w}px`, left: `${Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))}px`, top: up ? 'auto' : `${Math.min(r.bottom + 6, innerHeight - h - 8)}px`, bottom: up ? `${innerHeight - r.top + 6}px` : 'auto' });
+    const away = (e) => { if (!p.contains(e.target)) hide(); }; addEventListener('scroll', away, true); return () => removeEventListener('scroll', away, true);
+  }, [open]);
+  const key = (e) => {
+    const move = { ArrowDown: 7, ArrowUp: -7, ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (open && move && (at || e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); if (at) step(move); else setAt(focus); return; }
+    if (open && (e.key === 'PageUp' || e.key === 'PageDown')) { e.preventDefault(); turn(e.key === 'PageUp' ? -1 : 1); return; }
+    if (e.key === 'ArrowDown' && !open) { e.preventDefault(); show(); return; }
+    if (open && e.key === 'Enter' && at) { e.preventDefault(); e.stopPropagation(); pick(at); return; }
+    if (open && e.key === 'Escape' && at) { e.preventDefault(); e.stopPropagation(); hide(); return; }
+    onKeyDown?.(e);
+  };
+  const hold = (e) => e.preventDefault();  // keeps the cursor in the field, so clicking the calendar never saves early
+  return html`<span class="datefield"><input ref=${box} id=${id} value=${value} aria-label=${label} disabled=${disabled} autocomplete="off" inputmode="numeric" placeholder="MM/DD/YYYY" autoFocus=${autoFocus} class=${invalid ? 'g-invalid' : ''} aria-haspopup="dialog" aria-expanded=${String(open)}
+      onFocus=${show} onClick=${show} onInput=${(e) => { setAt(''); onChange(e.target.value, false); }} onKeyDown=${key} onBlur=${(e) => { hide(); onBlur?.(e); }} /><${Icon} name="calendar" size=${16} />
+    ${open && html`<div class="g-pop cal" popover="manual" ref=${pop} role="dialog" aria-label="Choose a date" onMouseDown=${hold}>
+      <div class="calhead"><button type="button" class="calnav" tabindex="-1" aria-label="Month before" onClick=${() => turn(years ? -12 : -1)}>‹</button><button type="button" class="calmonth" tabindex="-1" onClick=${() => setYears(!years)}>${years ? month.slice(0, 4) : `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`}</button><button type="button" class="calnav" tabindex="-1" aria-label="Month after" onClick=${() => turn(years ? 12 : 1)}>›</button></div>
+      ${years ? html`<div class="calmonths">${MONTHS.map((m, i) => html`<button type="button" tabindex="-1" key=${m} class=${Number(month.slice(5)) === i + 1 ? 'on' : ''} onClick=${() => { setAt(`${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}-01`); setYears(false); }}>${m.slice(0, 3)}</button>`)}</div>`
+        : html`<div class="calgrid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => html`<i key=${`h${i}`}>${d}</i>`)}${Array.from({ length: first }, (_, i) => html`<span key=${`b${i}`}></span>`)}${Array.from({ length: n }, (_, i) => i + 1).map((d) => html`<button type="button" tabindex="-1" key=${d} class=${`${iso(d) === parsed.slice(0, 10) ? 'on' : ''} ${iso(d) === today ? 'today' : ''} ${iso(d) === at ? 'at' : ''}`} aria-label=${`${MONTHS[Number(month.slice(5)) - 1]} ${d}`} onClick=${() => pick(iso(d))}>${d}</button>`)}</div>`}
+      <div class="calfoot"><button type="button" tabindex="-1" class="link" onClick=${() => pick(today)}>Today</button>${monthEnd && html`<button type="button" tabindex="-1" class="link" onClick=${() => pick(lastDay(month))}>End Of Month</button>`}</div></div>`}</span>`;
 }
 
 /** A number you type in a table: formatted until you click it. onEdit gets the number, or undefined when it's put back. */

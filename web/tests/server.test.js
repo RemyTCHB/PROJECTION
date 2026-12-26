@@ -48,6 +48,7 @@ test('rows: add, edit, stale edit, delete, undo, history', async () => {
   assert.deepEqual([row.date, row.cost, row.v], ['2026-01-31', 1250.5, 1]);
   const b = await call(OWNER, 'rows', { tab: 'costs', action: 'save', rows: [{ ...row, cost: 900, date: '2027-01-31' }] }); assert.equal(b.rows[0].v, 2); assert.equal(b.rows[0].id, row.id);
   const stale = await call(MGR, 'rows', { tab: 'costs', action: 'save', rows: [{ ...row, cost: 1 }] }); assert.equal(stale.status, 409); assert.equal(stale.current.cost, 900);
+  assert.equal((await call(MGR, 'rows', { tab: 'costs', action: 'save', rows: [{ ...b.rows[0], source: '' }] })).status, 400);  // can't blank what was there
   assert.equal((await call(MGR, 'rows', { tab: 'costs', action: 'delete', rows: [{ id: row.id, v: 1 }] })).status, 409);
   const d = await call(MGR, 'rows', { tab: 'costs', action: 'delete', rows: [{ id: row.id, v: 2 }] }); assert.equal(d.deleted, 1);
   assert.equal((await call(MGR, 'rows', { tab: 'costs', action: 'restore', rows: d.rows })).restored, 1);

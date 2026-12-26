@@ -11,7 +11,7 @@ async function save(who, tab, input) {
   if (!Array.isArray(input.rows) || !input.rows.length || input.rows.length > MAX_CALL) refuse(400, `Send 1 to ${MAX_CALL} rows at a time.`);
   const batch = /^[a-z0-9]{8,20}$/.test(input.batch || '') ? input.batch : '', rows = [];
   for (const [i, x] of input.rows.entries()) {
-    const { row, errors } = cleanRow(tab, x);
+    const { row, errors } = cleanRow(tab, x, x.id ? {} : null);  // an edit is checked against the row it changes, below
     if (Object.keys(errors).length) refuse(400, `Row ${i + 1}: ${Object.values(errors)[0]}`, { row: i, errors });
     if (tab === 'kpis' && x.link) row.lk = await leadKey(x.link);
     if (x.id != null && !ROW_ID.test(x.id)) refuse(400, 'Bad row.');
@@ -31,6 +31,7 @@ async function save(who, tab, input) {
         const before = id ? held[id] && unpack(tab, id, held[id]) : null;
         if (id && !before) refuse(409, 'Someone else deleted this row. Your change was not saved.');
         if (id && before.v !== v) refuse(409, `${before.byName || 'Someone else'} changed this row a moment ago. Check it and try again.`, { current: before });
+        if (before) { const bad = Object.values(cleanRow(tab, row, before).errors)[0]; if (bad) refuse(400, bad); }
         const key = id || newId(name), next = { ...row, lk: row.lk || before?.lk || '', v: (before?.v || 0) + 1, by: who.email, byName: who.name, at: now, b: before?.b || batch };
         fields[key] = pack(next); done.push({ ...next, id: key });
         items.push({ id: key, before: before || null, after: next });

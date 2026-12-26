@@ -1,9 +1,9 @@
 // Who can do what. The access panel saves {roles: {manager: {...}, ...}, people: {email: {...}}}; the server works out
 // each person's permissions from it and their role in the Team Hub. A person's own setting wins over their role's.
 export const ROLES = { manager: 'Managers', admin: 'Admins', lead: 'Team Leaders', member: 'Members' };
-// Pages put away by the owner (2026-12-26): nobody can open them and their data isn't sent, but it stays in the database.
+// Pages put away by the owner (2026-12-26, Backtest 2026-12-27): nobody can open them and their data isn't sent, but it stays in the database.
 // To bring one back, take its key out of ARCHIVED.
-export const ARCHIVED = ['kpis', 'pta', 'funnel'];
+export const ARCHIVED = ['kpis', 'pta', 'funnel', 'backtest'];
 const ALL_PAGES = {
   projections: { label: 'Projections', levels: ['none', 'view', 'edit'], money: true },
   costs: { label: 'Costs', levels: ['none', 'view', 'edit'], money: true },

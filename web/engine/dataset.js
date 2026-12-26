@@ -6,7 +6,6 @@ import { DISQUALIFIED, KPI_STAGES, LEAD, PENDING, QUALIFIED } from './config.js'
 import { addMonths, monthOf, monthsAgo } from './periods.js';
 import { addrKey } from './keys.js';
 import { groupBy } from './core.js';
-import { validate } from './validate.js';
 
 const SPELLING = Object.fromEntries(KPI_STAGES.map((s) => [s.toLowerCase(), s]));
 export const canonicalKpi = (k) => SPELLING[(k || '').trim().toLowerCase()] || (k || '').trim();
@@ -49,7 +48,5 @@ export function buildDataset(raw, st, today) {
     else kpis.push({ ...row, month: monthOf(r.date) });
   }
   const [completeCostMonths, missingCostLines] = costCompleteness(costs, st, today);
-  const ds = { costs, revenues, kpis, leads, start, today, before, blank, leadNoCreated, completeCostMonths, missingCostLines };
-  ds.issues = validate(ds, st);
-  return ds;
+  return { costs, revenues, kpis, leads, start, today, before, blank, leadNoCreated, completeCostMonths, missingCostLines };
 }

@@ -37,6 +37,7 @@ const between = (a, b) => (v) => typeof v === 'number' && v >= a && v <= b;
 const CHECK = {
   start_date: (v) => /^\d{4}-\d\d-\d\d$/.test(v) && Boolean(parseDate(v)), non_marketing: names, payroll: names, active_sources: names, pct_base_excluded_exits: names,
   low_conf_min_leads: between(0, 1e5), low_conf_min_deals: between(0, 1e4), scale_cap: between(1, 100), cohort_immature_months: between(0, 24),
+  quality_done: (v) => Array.isArray(v) && v.length <= 3000 && v.every((s) => typeof s === 'string' && s && s.length <= 300) && new Set(v).size === v.length,
   lookback_default: (v) => Object.hasOwn(LOOKBACKS, v) && v !== 'custom',
 };
 export async function settings(who, input) {

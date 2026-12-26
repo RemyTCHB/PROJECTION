@@ -63,8 +63,9 @@ export function parseMoney(v) {
   if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
   return neg ? -Math.abs(Number(t)) : Number(t);
 }
-/** {row, errors: {field: message}} with only the table's own fields, trimmed (Source keeps its exact text). */
-export function cleanRow(tab, input) {
+/** {row, errors: {field: message}} with only the table's own fields, trimmed (Source keeps its exact text).
+ *  `before`: the row as it was; what was already blank may stay blank, so a row can be fixed one field at a time. */
+export function cleanRow(tab, input, before = null) {
   const row = {}, errors = {};
   for (const f of TABLES[tab].fields) {
     const raw = input[f.key];
@@ -81,7 +82,8 @@ export function cleanRow(tab, input) {
       row[f.key] = f.exact ? (t.trim() ? t : '') : t.trim();
       if (t.length > 300) errors[f.key] = `${f.label} is too long.`;
     }
-    if (f.required && (row[f.key] === '' || row[f.key] == null) && !errors[f.key]) errors[f.key] = `${f.label} is needed.`;
+    const blank = (v) => v === '' || v == null;
+    if (f.required && blank(row[f.key]) && !(before && blank(before[f.key])) && !errors[f.key]) errors[f.key] = `${f.label} is needed.`;
   }
   if (tab === 'revenues') row.exit = RENAMED_EXITS[row.exit] || row.exit;
   if (tab === 'kpis') {

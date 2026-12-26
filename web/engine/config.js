@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   scale_cap: 1.5,
   lookback_default: 'last_quarter',
   cohort_immature_months: 2,
+  quality_done: [],  // Data Quality checks someone said are right
 };
 
 export const FOLLOW_UP = 'Follow Up';

@@ -22,11 +22,11 @@ test.after(async () => { await browser.close(); server.close(); setTimeout(() =>
 
 test('a cell edit saves and shows up for the other person at once; a bad amount is explained', async () => {
   await Promise.all([go(owner, 'costs'), go(morgan, 'costs')]);
-  const cell = (p) => p.locator('tbody tr').first().locator('.cell').last(), before = await cell(owner).textContent();
+  const cell = (p) => p.locator('tbody tr:not(.month)').first().locator('.cell').last(), before = await cell(owner).textContent();
   await cell(owner).click(); await owner.keyboard.type('lots'); await owner.keyboard.press('Enter'); await owner.waitForSelector('.celled .g-error'); await owner.keyboard.press('Escape');
   assert.equal(await cell(owner).textContent(), before);
   await cell(owner).click(); await owner.keyboard.type('4321.5'); await owner.keyboard.press('Enter');
-  await morgan.waitForFunction(() => document.querySelector('tbody tr .l + td:not(.l) .cell')?.textContent === '$4,321.50');
+  await morgan.waitForFunction(() => [...document.querySelectorAll('tbody tr:not(.month)')][0]?.querySelector('[data-l=Cost] .cell')?.textContent === '$4,321.50');
 });
 test('delete with undo', async () => {
   const n = async () => (await owner.locator('.stat b').first().textContent()), was = await n();
@@ -86,11 +86,35 @@ test('upload: names and phones are ignored, repeats skipped, and it can be undon
 test('post a month', async () => {
   await go(owner, 'costs'); await owner.click('text=Post A Month'); await owner.locator('dialog select').selectOption({ index: 0 }); await owner.click('text=Fill Blanks With $0'); await owner.locator('dialog button', { hasText: /^Save \d+ Costs$/ }).click(); await toast(owner, 'costs added for');
 });
+test('months open and close, and stay that way', async () => {
+  await go(owner, 'revenues'); const bars = owner.locator('tr.month'), shown = () => owner.locator('tbody tr:not(.month)').count(), n = await bars.count(); assert.ok(n >= 3); await owner.click('text=Close All'); assert.equal(await shown(), 0); assert.equal(await bars.count(), n);
+  const second = bars.nth(1).locator('.monthbtn'), deals = Number((await second.locator('span').first().textContent()).match(/\d+/)[0]); await second.click(); assert.equal(await shown(), deals); await go(owner, 'costs'); await go(owner, 'revenues'); assert.equal(await shown(), deals); await owner.click('text=Open All Months'); assert.ok(await shown() > deals);
+});
+test('the glass calendar: pick a day, use the keyboard, or type', async () => {
+  await owner.click('text=Close All'); await owner.locator('tr.month').nth(1).locator('.monthbtn').click(); const row = owner.locator('tbody tr:not(.month)').first(), date = row.locator('[data-l="Date Closed"]'), was = (await date.textContent()).trim(), [m, , y] = was.split('/');
+  await date.locator('.cell').click(); await owner.waitForSelector('.cal'); await owner.locator('.calgrid button', { hasText: /^9$/ }).click(); await owner.waitForFunction((t) => [...document.querySelectorAll('[data-l="Date Closed"] .cell')].some((c) => c.textContent === t), `${m}/09/${y}`); assert.equal(await owner.locator('.cal').count(), 0);
+  await owner.click('text=Add Deal'); const d = owner.locator('dialog'), f = d.locator('label', { hasText: 'Date Closed' }).locator('input'); await f.fill('3/10/2026'); await f.press('ArrowDown'); await f.press('ArrowRight'); await f.press('Enter'); assert.equal(await f.inputValue(), '03/11/2026'); await d.locator('.dlg-top button').click();
+});
+test('data quality: a fix clears the check, undo brings it back, and “right” settles it', async () => {
+  await go(owner, 'revenues'); await owner.click('text=Add Deal'); const d = owner.locator('dialog'), f = (l) => d.locator('label', { hasText: l }).locator('input').first(); await f('Date Closed').fill('2/3/2026'); await f('Address').fill('5 Odd Exit Rd'); await f('Source').fill('Website SEO'); await f('Revenue').fill('0'); await f('Exit Strategy').fill('Rental Sale'); await d.getByRole('button', { name: 'Save', exact: true }).click(); await toast(owner, 'Deal added');
+  await go(owner, 'quality'); const item = (t) => owner.locator('.qual', { hasText: t }).locator('.qitem', { hasText: '5 Odd Exit Rd' }), exit = item('usual list'), zero = item('has $0 revenue'); await exit.waitFor(); await zero.waitFor();
+  await exit.locator('input').fill('Wholesale'); await exit.locator('input').press('Escape'); await exit.getByRole('button', { name: 'Save' }).click(); await toast(owner, 'Fixed'); await exit.waitFor({ state: 'detached' }); await owner.locator('.g-toast button').click(); await exit.waitFor();
+  await zero.locator('text=It\'s Right').click(); await zero.waitFor({ state: 'detached' }); await morgan.evaluate(() => { location.hash = 'quality'; }); await morgan.waitForSelector('text=Things To Check'); assert.equal(await morgan.locator('.qual', { hasText: 'has $0 revenue' }).locator('.qitem', { hasText: '5 Odd Exit Rd' }).count(), 0);
+  await owner.click('text=What You Marked Right'); await owner.locator('.qitem', { hasText: '5 Odd Exit Rd' }).getByText('Check It Again').click(); await zero.waitFor();
+});
+test('help explains, and its contents list works', async () => {
+  await go(owner, 'help'); for (const t of ['Project A Quarter', 'Project Month By Month', 'Work With A Target']) await owner.locator('.help h2', { hasText: t }).waitFor(); await owner.locator('.helpnav button', { hasText: 'Project Month By Month' }).click(); await owner.waitForFunction(() => { const y = document.getElementById('help-month').getBoundingClientRect().top; return y > 100 && y < 320; });
+});
+test('nothing scrolls sideways, on any page or screen', async () => {
+  const wrong = []; for (const w of [1920, 1440, 1280, 1190, 1010, 768, 390]) { await owner.setViewportSize({ width: w, height: 900 }); for (const h of ['projections', 'costs', 'revenues', 'quality', 'settings', 'access', 'history', 'help']) { await go(owner, h); if (h === 'costs' || h === 'revenues') await owner.click('text=Open All Months');
+    for (const mode of h === 'projections' ? ['Quarter', 'Month By Month'] : ['']) { if (mode) await owner.locator('.g-tabs button', { hasText: new RegExp(`^${mode}$`) }).click(); await owner.waitForTimeout(60); wrong.push(...await owner.evaluate((at) => [...(document.documentElement.scrollWidth > innerWidth ? [`${at} page ${document.documentElement.scrollWidth}`] : []), ...[...document.querySelectorAll('.tw')].filter((t) => t.firstElementChild.scrollWidth > t.clientWidth + 1 || t.firstElementChild.offsetWidth > t.clientWidth + 1).map((t) => `${at} table ${t.firstElementChild.className} ${t.firstElementChild.offsetWidth} in ${t.clientWidth}`)], `${w} ${h} ${mode}`)); } } }
+  await owner.setViewportSize({ width: 1440, height: 900 }); assert.deepEqual(wrong, []);
+});
 test('the access panel: a Team Leader gets just what they are given, live', async () => {
   const alex = await open('alex', 'Alex Stone'); await alex.waitForSelector("text=doesn't have access");
   await go(owner, 'access'); await owner.getByLabel('lead revenues').selectOption('edit'); await owner.getByLabel('lead quality').selectOption('view'); await owner.click('text=Save Access'); await toast(owner, 'Access saved');
-  await alex.waitForSelector('header nav a'); assert.deepEqual(await alex.locator('header nav a').allTextContents(), ['Revenues', 'Data Quality']);
-  await go(alex, 'quality'); await alex.waitForSelector('text=Things To Check'); assert.ok(!/Cost|KPI|Lead/.test(await alex.textContent('main')));
+  await alex.waitForSelector('header nav a'); assert.deepEqual(await alex.locator('header nav a').allTextContents(), ['Revenues', 'Data Quality', 'Help']);
+  await go(alex, 'quality'); await alex.waitForSelector('text=Things To Check'); assert.ok(!/cost|spend|payroll/i.test(await alex.locator('.qual').allTextContents().then((x) => x.join()))); assert.ok(!/Cost Lines/.test(await alex.textContent('main')));
   await owner.getByLabel('lead revenues').selectOption('none'); await owner.getByLabel('lead quality').selectOption('none'); await owner.click('text=Save Access'); await alex.waitForSelector("text=doesn't have access"); await alex.context().close();
 });
 test('someone outside the Hub gets the same access as managers in one click', async () => {

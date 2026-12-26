@@ -1,40 +1,54 @@
-// Backtest and Data Quality.
-import { ARCHIVED } from '../engine/access.js';
-import { DISQUALIFIED, QUALIFIED } from '../engine/config.js';
+// Data Quality: what to check, with the fix right there. Fixing it, or saying it's right, makes it go away.
 import { groupBy, sum, uniq } from '../engine/core.js';
-import { addMonths, monthLabel, monthOf, monthRange, periodOf } from '../engine/periods.js';
-import { METRICS as ALL_METRICS, backtest } from '../engine/targets.js';
+import { monthLabel, monthOf, monthRange } from '../engine/periods.js';
+import { qualityChecks } from '../engine/quality.js';
+import { TABLES, parseDate, parseMoney } from '../engine/rows.js';
 import { useMemo, useState } from '../vendor/ui.js';
-import { dataset, useStore } from './data.js';
-import { Box, Choice, Empty, Head, Note, Pill, Table, Tabs, Tiles, Title, html } from './ui.js';
-import { day, money, num, pct, plural } from './format.js';
+import { api, dataset, saveRows, store, useStore } from './data.js';
+import { Btn, DateField, Empty, Head, Note, Pick, Pill, Table, Tabs, Tiles, Title, ask, html, toast } from './ui.js';
+import { day, money, num, plural } from './format.js';
 
-const METRICS = ALL_METRICS.filter((m) => m !== 'leads' || !ARCHIVED.includes('kpis'));
-export function Backtest() {
-  const s = useStore(), ds = dataset(), st = s.settings, done = []; for (let q = periodOf(addMonths(periodOf(monthOf(ds.today), 'quarter').months[0], -3), 'quarter'); q.start >= ds.start; q = periodOf(addMonths(q.months[0], -3), 'quarter')) done.push(q);
-  const [qk, setQ] = useState(''), [look, setLook] = useState(st.lookback_default), [basis, setBasis] = useState('pred'), target = done.find((q) => q.key === qk) || done[0], b = useMemo(() => target && backtest(ds, target, st, look, basis === 'act'), [ds, target?.key, st, look, basis]);
-  if (!target) return html`<${Title} a="Back" b="Test" /><${Empty}>No finished quarter after the start date yet.<//>`;
-  const fmt = { budget: money, leads: (v) => num(v, 0), deals: num, revenue: money }, err = (e) => (e == null ? '—' : html`<${Pill} kind=${Math.abs(e) < 0.15 ? 'good' : Math.abs(e) < 0.35 ? 'warn' : 'bad'}>${e > 0 ? '+' : ''}${(e * 100).toFixed(0)}%<//>`);
-  return html`<${Title} a="Projection" b="Backtest" /><div class="ctls"><${Choice} label="Quarter" value=${target.key} onChange=${setQ} options=${done.map((q) => [q.key, q.label])} /><${Choice} label="Learn From" value=${look} onChange=${setLook} options=${[['last_quarter', 'Last Quarter'], ['last_2_quarters', 'Last 2 Quarters'], ['all', 'All Since Start']]} /><${Choice} label="Budget Test" value=${basis} onChange=${setBasis} options=${[['pred', 'Using Predicted Deals'], ['act', "Using Actual Deals"]]} /></div>
-    ${!b.window.length ? html`<${Box} kind="warn">No complete months before this quarter, so nothing can be predicted.<//>` : html`<${Note}>What the tool would have predicted for <b>${target.label}</b> knowing only <b>${b.windowLabel}</b>, next to what happened.<//>
-      <${Table} groups=${[['', 1], ...METRICS.map((m) => [m[0].toUpperCase() + m.slice(1), 3])]} cols=${['Source', ...METRICS.flatMap(() => ['Predicted', 'Actual', 'Error'])]} rows=${[...b.rows.map((r) => ({ key: r.source, cells: [html`${r.source}${r.note && html` <small class="muted">${r.note}</small>`}`, ...METRICS.flatMap((m) => [fmt[m](r.predicted?.[m]), fmt[m](r.actual[m]), err(r.error[m])])] })), { cls: 'tot', cells: ['Average Miss', ...METRICS.flatMap((m) => ['', '', pct(b.mape[m], 0)])] }]} />
-      <${Note}>Green = within 15%, amber = within 35%, red = further off. Sources that started after the window can't be predicted from it.<//>`}`;
+/** Send a fix, and remember how to take it back. Returns the undo. */
+async function run(ops) {
+  const back = [];
+  for (const [tab, rows] of Object.entries(ops.save || {})) {
+    const old = rows.filter((r) => r.id).map((r) => store.raw[tab].find((x) => x.id === r.id)).filter(Boolean);
+    for (let i = 0; i < rows.length; i += 400) { const made = (await saveRows(tab, rows.slice(i, i + 400))).rows, fresh = made.filter((r) => !rows.some((x) => x.id === r.id)), was = made.filter((r) => rows.some((x) => x.id === r.id)).map((r) => ({ ...old.find((o) => o.id === r.id), v: r.v })); if (fresh.length) back.push(() => api('rows', { tab, action: 'delete', rows: fresh })); if (was.length) back.push(() => saveRows(tab, was)); }
+  }
+  for (const [tab, rows] of Object.entries(ops.remove || {})) if (rows.length) { const gone = (await api('rows', { tab, action: 'delete', rows })).rows; back.push(() => api('rows', { tab, action: 'restore', rows: gone })); }
+  if (Object.keys(ops.settings || {}).length) { const was = Object.fromEntries(Object.keys(ops.settings).map((k) => [k, store.settings[k]])); await api('settings', { changes: ops.settings }); back.push(() => api('settings', { changes: was })); }
+  return async () => { for (const f of back.reverse()) await f(); };
+}
+const allowed = (perms, ops) => (!ops.settings || !Object.keys(ops.settings).length || perms.settings === 'edit') && [...Object.entries(ops.save || {}), ...Object.entries(ops.remove || {})].every(([t, r]) => !r.length || perms[TABLES[t].edit] === 'edit');
+
+function Fix({ item, busy, act, perms }) {
+  const [v, set] = useState(''), i = item.input, value = !i ? null : i.type === 'money' ? parseMoney(v) : i.type === 'date' ? parseDate(v) : v.trim(), ok = i && value !== '' && value !== null;
+  const send = () => { if (ok) act(i.ops(value)); }, enter = (e) => { if (e.key === 'Enter') send(); };
+  return html`<div class="fix">${item.fixes.filter((f) => allowed(perms, f.ops)).map((f, k) => html`<${Btn} key=${f.label} kind=${k === 0 && !f.choice ? 'indigo' : ''} disabled=${busy} onClick=${() => act(f.ops)}>${f.label}<//>`)}
+    ${i && allowed(perms, i.ops(i.type === 'money' ? 0 : i.options?.[0] || '')) && html`<span class="fixin">${i.type === 'pick' ? html`<${Pick} value=${v} options=${i.options} placeholder=${i.label} onChange=${(x) => set(x)} onKeyDown=${enter} />` : i.type === 'date' ? html`<${DateField} value=${v} label=${i.label} onChange=${(x) => set(x)} onKeyDown=${enter} />` : html`<input value=${v} inputmode="decimal" placeholder=${i.label} aria-label=${i.label} onInput=${(e) => set(e.target.value)} onKeyDown=${enter} />`}<${Btn} disabled=${busy || !ok} onClick=${send}>${i.button}<//></span>`}
+    ${item.link && html`<a class="link" href=${`#${item.link[0]}`}>${item.link[1]}</a>`}</div>`;
 }
 
 export function Quality() {
-  const s = useStore(), ds = dataset(), canMoney = s.perms.reads.costs, withKpis = s.perms.reads.kpis, [tab, setTab] = useState('months'), issues = ds.issues.filter((i) => canMoney || (i.tab !== 'Costs' && i.code !== 'active_not_found')), of = (k) => issues.filter((i) => i.severity === k).length;
+  const s = useStore(), ds = dataset(), st = s.settings, costsSeen = s.perms.reads.costs, canSettle = s.perms.settings === 'edit', [tab, setTab] = useState('months'), [busy, setBusy] = useState(false), [past, setPast] = useState(false), [more, setMore] = useState({});
+  const groups = useMemo(() => qualityChecks(s.raw, ds, st, costsSeen), [s.raw, ds, st, costsSeen]), open = groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.done) })).filter((g) => g.items.length), settled = groups.flatMap((g) => g.items.filter((i) => i.done).map((i) => ({ ...i, title: g.title }))), left = sum(open, (g) => g.items.length);
+  const act = async (ops, text = 'Fixed') => { setBusy(true); try { const undo = await run(ops); toast(text, { action: 'Undo', ms: 8000, onAction: () => undo().catch((e) => toast(e.message, { ms: 7000 })) }); } catch (e) { toast(e.message, { ms: 7000 }); } setBusy(false); };
+  const settle = (ids) => act({ settings: { quality_done: uniq([...st.quality_done, ...ids]).slice(-3000) } }, ids.length > 1 ? `${ids.length} marked right` : 'Marked right');
+  const all = async (g) => { const ops = { save: {} }; for (const i of g.items) for (const [t, r] of Object.entries(i.fixes[0].ops.save || {})) (ops.save[t] ||= []).push(...r); if (await ask({ title: `${g.bulk}?`, text: `${plural(g.items.length, 'row')} will be changed. You can undo it right after.`, ok: g.bulk })) act(ops, `${plural(g.items.length, 'row')} fixed`); };
   const tables = useMemo(() => {
-    const count = (rows, k) => [...groupBy(rows, (r) => r[k] || '(blank)')].map(([v, g]) => [v, num(g.length)]).sort((a, b) => Number(b[1].replace(/,/g, '')) - Number(a[1].replace(/,/g, '')));
-    const per = (rows) => groupBy(rows, (r) => r.month), C = per(ds.costs), R = per(ds.revenues), K = per(ds.kpis), L = per(ds.leads), sc = groupBy(ds.costs, (r) => r.source), sr = groupBy(ds.revenues, (r) => r.source), sl = groupBy(ds.leads, (r) => r.source), at = (m, k) => m.get(k) || [];
-    const names = uniq([...sc.keys(), ...sr.keys(), ...sl.keys()]).sort(), repCols = ['acq', 'fus', ...(withKpis ? ['lead_agent'] : []), 'agent', 'dispo', 'dispo_lm'], reps = new Map(); for (const t of [ds.revenues, ds.kpis]) for (const r of t) for (const k of repCols) if (r[k]) { if (!reps.has(r[k])) reps.set(r[k], {}); reps.get(r[k])[k] = (reps.get(r[k])[k] || 0) + 1; }
+    const per = (rows) => groupBy(rows, (r) => r.month), C = per(ds.costs), R = per(ds.revenues), sc = groupBy(ds.costs, (r) => r.source), sr = groupBy(ds.revenues, (r) => r.source), at = (m, k) => m.get(k) || [], names = uniq([...sc.keys(), ...sr.keys()]).sort(), cols = ['acq', 'fus', 'agent', 'dispo', 'dispo_lm'], people = new Map();
+    for (const r of ds.revenues) for (const k of cols) if (r[k]) { if (!people.has(r[k])) people.set(r[k], {}); people.get(r[k])[k] = (people.get(r[k])[k] || 0) + 1; }
     return {
-      months: [['Month', ...(canMoney ? ['Cost Lines', 'Costs'] : []), 'Deals', 'Revenue', ...(withKpis ? ['Leads', 'KPI Rows'] : [])], monthRange(monthOf(ds.start), monthOf(ds.today)).map((m) => [monthLabel(m), ...(canMoney ? [num(at(C, m).length), money(sum(at(C, m), (r) => r.cost))] : []), num(at(R, m).length), money(sum(at(R, m), (r) => r.revenue)), ...(withKpis ? [num(at(L, m).length), num(at(K, m).length)] : [])])],
-      sources: [['Source', ...(canMoney ? ['Costs'] : []), ...(withKpis ? ['Leads'] : []), 'Deals', 'Revenue'], names.map((n) => [n || '(blank)', ...(canMoney ? [sc.has(n) ? money(sum(sc.get(n), (r) => r.cost)) : '—'] : []), ...(withKpis ? [num(at(sl, n).length)] : []), num(at(sr, n).length), money(sum(at(sr, n), (r) => r.revenue))])],
-      kpis: [['KPI', 'Rows'], count(ds.kpis, 'kpi')], quality: [['Lead Quality', 'Leads'], [QUALIFIED, DISQUALIFIED, 'Pending'].map((q) => [q, num(ds.leads.filter((l) => l.quality === q).length)])], exits: [['Exit Strategy', 'Deals', 'Revenue'], [...groupBy(ds.revenues, (r) => r.exit || '(blank)')].map(([k, g]) => [k, num(g.length), money(sum(g, (r) => r.revenue))])],
-      reps: [['Name', 'ACQ', 'FUS', ...(withKpis ? ['Lead Agent'] : []), 'AGENT', 'DISPO', 'DISPO LM'], [...reps].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([n, c]) => [n, ...repCols.map((k) => (c[k] ? num(c[k]) : ''))])],
+      months: [['Month', ...(costsSeen ? ['Cost Lines', 'Costs'] : []), 'Deals', 'Revenue'], monthRange(monthOf(ds.start), monthOf(ds.today)).map((m) => [monthLabel(m), ...(costsSeen ? [num(at(C, m).length), money(sum(at(C, m), (r) => r.cost))] : []), num(at(R, m).length), money(sum(at(R, m), (r) => r.revenue))])],
+      sources: [['Source', ...(costsSeen ? ['Costs'] : []), 'Deals', 'Revenue'], names.map((n) => [n || '(blank)', ...(costsSeen ? [sc.has(n) ? money(sum(sc.get(n), (r) => r.cost)) : '—'] : []), num(at(sr, n).length), money(sum(at(sr, n), (r) => r.revenue))])],
+      exits: [['Exit Strategy', 'Deals', 'Revenue'], [...groupBy(ds.revenues, (r) => r.exit || '(blank)')].map(([k, g]) => [k, num(g.length), money(sum(g, (r) => r.revenue))])],
+      people: [['Name', 'ACQ', 'FUS', 'AGENT', 'DISPO', 'DISPO LM'], [...people].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([n, c]) => [n, ...cols.map((k) => (c[k] ? num(c[k]) : '—'))])],
     };
-  }, [ds, canMoney, withKpis]);
-  return html`<${Title} a="Data" b="Quality" /><${Tiles} items=${[canMoney && { label: 'Cost Lines', value: num(ds.costs.length), sub: `Since ${day(ds.start)}` }, { label: 'Deals', value: num(ds.revenues.length), sub: 'Every revenue row is a deal' }, withKpis && { label: 'KPI Events', value: num(ds.kpis.length), sub: `${num(ds.leads.length)} leads by date created` }, withKpis && { label: 'Blank KPI Dates', value: num(ds.blank.count), sub: `${num(ds.blank.leadsCounted)} are Pending leads, still counted in All Leads` }, { label: 'To Check', value: num(of('error') + of('warning')), sub: `${plural(of('warning'), 'warning')} · ${plural(of('info'), 'note')}` }]} />
-    <${Head} title="Things To Check" note="Checked on every change. Nothing is dropped silently." />${issues.length ? issues.map((i) => html`<details class="card fold issue" key=${i.tab + i.code}><summary><${Pill} kind=${i.severity === 'info' ? '' : i.severity === 'error' ? 'bad' : 'warn'}>${i.tab}<//> ${i.title} <b>${num(i.count)}</b></summary>${i.detail && html`<p>${i.detail}</p>`}${i.examples.length > 0 && html`<ul>${i.examples.map((e) => html`<li key=${e}>${e}</li>`)}</ul>`}</details>`) : html`<${Empty}>Nothing to check.<//>`}
-    <${Head} title="What's In The App" /><${Tabs} label="Table" value=${tab} onChange=${setTab} options=${[['months', 'Months'], ['sources', 'Sources'], ['exits', 'Exits'], ...(withKpis ? [['kpis', 'KPIs'], ['quality', 'Lead Quality']] : []), ['reps', 'People']]} /><${Table} cols=${tables[tab][0]} rows=${tables[tab][1]} />`;
+  }, [ds, costsSeen]);
+  return html`<${Title} a="Data" b="Quality" /><${Tiles} items=${[{ label: 'To Check', value: num(left), cls: left ? '' : 'good', sub: left ? 'Fix each one, or say it is right' : 'Everything looks right' }, costsSeen && { label: 'Cost Lines', value: num(ds.costs.length), sub: `Since ${day(ds.start)}` }, { label: 'Deals', value: num(ds.revenues.length), sub: 'Every revenue row is a deal' }]} />
+    <${Head} title="Things To Check" note="A check disappears as soon as it's fixed or you say it's right. If that data changes later, it is checked again." />
+    ${open.length ? open.map((g) => { const full = more[g.code] || g.items.length <= 6, list = full ? g.items : g.items.slice(0, 5); return html`<div class="card qual" key=${g.code}><div class="qualtop"><span><h3>${g.title} <${Pill} kind="warn">${g.items.length}<//></h3><small>${g.why}</small></span><span class="fix">${g.bulk && g.items.length > 1 && g.items.every((i) => allowed(s.perms, i.fixes[0].ops)) && html`<${Btn} kind="indigo" disabled=${busy} onClick=${() => all(g)}>${g.bulk}<//>`}${canSettle && g.items.length > 1 && g.items.every((i) => i.sure !== false) && html`<${Btn} icon="check" disabled=${busy} onClick=${() => settle(g.items.map((i) => i.id))}>All Are Right<//>`}</span></div>
+      ${list.map((i) => html`<div class="qitem" key=${i.id}><span>${i.text}</span><${Fix} key=${i.id} ...${{ item: i, busy, act, perms: s.perms }} />${canSettle && i.sure !== false && html`<${Btn} icon="check" disabled=${busy} onClick=${() => settle([i.id])}>It's Right<//>`}</div>`)}${!full && html`<button type="button" class="link" onClick=${() => setMore((o) => ({ ...o, [g.code]: true }))}>Show All ${g.items.length}</button>`}</div>`; }) : html`<${Empty}>Nothing to check. Everything looks right.<//>`}
+    ${settled.length > 0 && html`<div class="row mid"><${Btn} icon=${past ? 'up' : 'down'} onClick=${() => setPast(!past)}>${past ? 'Hide' : 'Show'} What You Marked Right (${settled.length})<//></div>${past && html`<div class="card qual">${settled.map((i) => html`<div class="qitem" key=${i.id}><span><small>${i.title}</small><br />${i.text}</span>${canSettle && html`<${Btn} disabled=${busy} onClick=${() => act({ settings: { quality_done: st.quality_done.filter((x) => x !== i.id) } }, 'Back on the list')}>Check It Again<//>`}</div>`)}</div>`}`}
+    <${Head} title="What's In The App" /><${Tabs} label="Table" value=${tab} onChange=${setTab} options=${[['months', 'Months'], ['sources', 'Sources'], ['exits', 'Exits'], ['people', 'People']]} /><${Table} cols=${tables[tab][0]} rows=${tables[tab][1]} /><${Note}>Counts everything since the start date in Settings.<//>`;
 }

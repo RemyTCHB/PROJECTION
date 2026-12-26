@@ -7,15 +7,16 @@ import { Projections, forgetDrafts, hasUnsaved } from './projections.js';
 import { RowsPage } from './tables.js';
 import { Pta } from './pta.js';
 import { Funnel } from './funnel.js';
-import { Backtest, Quality } from './checks.js';
+import { Quality } from './checks.js';
+import { Backtest } from './backtest.js';
 import { Settings } from './settings.js';
 import { Access, History } from './access.js';
 import { Help } from './help.js';
 
 const TABS = [['projections', 'Projections', Projections], ['costs', 'Costs', RowsPage], ['revenues', 'Revenues', RowsPage], ['kpis', 'KPIs', RowsPage], ['pta', 'PTA', Pta], ['funnel', 'Funnel', Funnel], ['backtest', 'Backtest', Backtest], ['quality', 'Data Quality', Quality]];
 const PAGES = TABS.filter(([k]) => !ARCHIVED.includes(k));
-const EXTRA = { settings: Settings, access: Access, history: History };
-const allowed = (perms, k) => (k === 'access' || k === 'history' ? perms.manage : perms[k] && perms[k] !== 'none');
+const EXTRA = { settings: Settings, access: Access, history: History, help: Help };
+const allowed = (perms, k) => (k === 'help' ? true : k === 'access' || k === 'history' ? perms.manage : perms[k] && perms[k] !== 'none');
 const go = (k) => { location.hash = k; };
 
 const Face = ({ p, size = 40 }) => html`<span class="face" style=${`width:${size}px;height:${size}px;font-size:${size * 0.36}px`}>${(p.name || p.email || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase()}${p.photo && html`<img src=${p.photo} alt="" referrerpolicy="no-referrer" onError=${(e) => e.target.remove()} />`}</span>`;
@@ -54,8 +55,8 @@ function Menu() {
     ${open && html`<div class="panel g-pop end menu"><div class="who"><${Face} p=${s.me} /><span><b>${s.me.name}</b><small>${s.me.email}</small><em>${roleText(s.me)}</em></span></div><div class="phone"><${Theme} words /></div><hr />
       <div class="phone">${item('users', `Who's Online (${onlineNow(s).length})`, () => setWin('online'))}</div>
       ${allowed(s.perms, 'settings') && item('settings', 'Settings', () => go('settings'))}${s.perms.manage && item('key', 'Access Panel', () => go('access'))}${s.perms.manage && item('history', 'Change History', () => go('history'))}
-      ${s.perms.manage && item('users', 'Team Members', () => setWin('team'))}${item('help', 'Help', () => setWin('help'))}${item('out', 'Sign Out', leave)}</div>`}</div>
-    ${win === 'team' && html`<${Team} onClose=${() => setWin('')} />`}${win === 'help' && html`<${Help} onClose=${() => setWin('')} />`}${win === 'online' && html`<${Dialog} title="Who's Online" onClose=${() => setWin('')}><${Online} people=${onlineNow(s)} /><//>`}`;
+      ${s.perms.manage && item('users', 'Team Members', () => setWin('team'))}${item('help', 'Help', () => go('help'))}${item('out', 'Sign Out', leave)}</div>`}</div>
+    ${win === 'team' && html`<${Team} onClose=${() => setWin('')} />`}${win === 'online' && html`<${Dialog} title="Who's Online" onClose=${() => setWin('')}><${Online} people=${onlineNow(s)} /><//>`}`;
 }
 function Shell() {
   const s = useStore(), [hash, setHash] = useState(location.hash.slice(1)), [slim, setSlim] = useState(false), tabs = useRef();
@@ -64,7 +65,7 @@ function Shell() {
   useEffect(() => { const b = tabs.current?.querySelector('[aria-current]'); if (b) tabs.current.scrollTo({ left: b.offsetLeft - tabs.current.clientWidth / 2 + b.offsetWidth / 2 }); }, [page]);
   return html`<header class=${slim ? 'slim' : ''}><div class="bar"><div class="left"><a href="#projections" class="logo" aria-label="Projection Tool"><img class="full" src="/img/logo-full.png" alt="Total Cash Home Buyers" /><img class="full dark" src="/img/logo-full-white.png" alt="" /><img class="mark" src="/img/logo-mark.png" alt="Total Cash Home Buyers" /></a><${Clock} /></div>
       <div class="right"><${Active} /><${Theme} /><${Menu} /></div></div>
-      <nav class="g-tabs g-main fade-x" ref=${tabs} aria-label="Pages">${mine.map(([k, t]) => html`<a key=${k} href=${`#${k}`} aria-current=${k === page ? 'page' : undefined}>${t}</a>`)}</nav></header>
+      <nav class="g-tabs g-main fade-x" ref=${tabs} aria-label="Pages">${mine.map(([k, t]) => html`<a key=${k} href=${`#${k}`} aria-current=${k === page ? 'page' : undefined}>${t}</a>`)}<a href="#help" aria-current=${page === 'help' ? 'page' : undefined}>Help</a></nav></header>
     <main>${dataReady() ? html`<${View} key=${page} tab=${page} />` : html`<div class="splash"><img src="/img/logo-mark.png" alt="Loading" /></div>`}</main>`;
 }
 function App() {
@@ -78,6 +79,9 @@ function App() {
     ${s.phase === 'signin' && s.message && html`<p class="g-error">${s.message}</p>`}</div></div>`;
 }
 addEventListener('beforeunload', (e) => { if (hasUnsaved()) e.preventDefault(); });
+/** Tables turn into cards before they would need to scroll sideways (css/app.css, [data-w]). */
+const fit = () => { document.documentElement.dataset.w = innerWidth <= 1000 ? 'phone' : innerWidth <= 1180 ? 'tablet' : 'wide'; };
+fit(); addEventListener('resize', fit);
 render(html`<${App} />`, Object.assign(document.getElementById('app'), { innerHTML: '' }));
 boot();
 

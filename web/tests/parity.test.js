@@ -37,12 +37,9 @@ const state = (p, bb) => {
 };
 const roasOut = (x) => ({ spend: x.spend, revenue: x.revenue, roas: x.roas, sources: x.sources.map((s) => [s.source, s.deals, s.revenue, s.spend, s.roas]), exits: x.exits.map((s) => [s.source, s.exit, s.deals, s.revenue, s.spend, s.roas]) });
 
-test('rows kept, complete cost months and data checks', () => {
+test('rows kept and complete cost months', () => {
   same({ costs: ds.costs.length, revenues: ds.revenues.length, kpis: ds.kpis.length, leads: ds.leads.length }, X.counts, 'counts');
   same(costCompleteMonths(ds), X.complete, 'complete months');
-  const got = Object.fromEntries(ds.issues.map((i) => [i.code, i.count])), want = { ...X.issues };
-  delete want.blank_rows; delete want.unparseable_cells; delete want.undated_rows; // sheet-only checks
-  same(got, want, 'issues');
 });
 test('quarters: start, view, pace, ROAS, plans', () => {
   for (const q of X.quarters) {

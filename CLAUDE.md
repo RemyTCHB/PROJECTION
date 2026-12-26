@@ -115,7 +115,11 @@ sync when a rule changes.
   Backtest and for the parity tests. The base is any run of finished months (default: the finished months of the quarter before), scaled to a
   full quarter. Sources with no current spend are planned in Follow Up, except ones that never cost anything (SELF GEN, Referral).
   Check The Base flags one-time deals and costs, each with a one-click fix; nothing is changed silently.
-- KPIs, PTA and Funnel are put away (owner, 2026-12-26: they will live in another app): `ARCHIVED` in `web/engine/access.js`. Their code and data
+- Tables are centred and never scroll sideways (owner, 2026-12-27): cards take over on small screens (`data-w`, end of `web/css/app.css`; give
+  every new table cell a `data-l` label; a browser test checks every page at seven widths). Dates use `DateField` (glass calendar).
+- Data Quality (`web/engine/quality.js`): every check carries its own fix, or "It's Right" (kept in the `quality_done` setting).
+- Help is `web/app/help.js`; its worked example is tested. Keep it in step with any change to how projecting works.
+- KPIs, PTA, Funnel and Backtest are put away (owner, 2026-12-26/27: the first three will live in another app): `ARCHIVED` in `web/engine/access.js`. Their code and data
   stay; nothing in this app may depend on KPIs. The tool is costs, revenues and projections only.
 - Vercel (root directory `web`) and Streamlit both deploy from the default branch, so a push there updates both.
 - The repository is public: no real names, emails, rows or keys in `web/`; tests and screenshots use made-up data.

@@ -62,3 +62,9 @@ test('close the gap: reaches the target, respects locks and caps, says what is l
   p.target.value = 9e6; assert.ok(pn.closeGap(p, ds, st).left > 0); p.target = { kind: 'deals', value: now.deals + 3 }; assert.equal(pn.closeGap(p, ds, st).totals.deals, now.deals + 3); assert.equal(pn.closeGap({ ...p, target: { kind: 'profit', value: null } }, ds, st).lines.length, 0);
 });
 test('a malformed plan is refused', () => { const p = pn.startPlan(ds, st, Q4); for (const f of [(x) => { x.sources[0].deals = [1, 2]; }, (x) => { x.sources[0].exits[0].deals += 1; }, (x) => { x.non[0].cost[0] = NaN; }, (x) => { x.sources.push(x.sources[0]); }, (x) => { x.quarter_id = 'Q9'; }]) { const q = structuredClone(p); f(q); assert.throws(() => pn.normalizePlan(q)); } });
+test('the worked example in Help is what the planner really does', () => {
+  const rows = readFileSync(new URL('../app/help.js', import.meta.url), 'utf8').match(/export const EXAMPLE = (\[[\s\S]*?\]);\n/)[1], usd = (x) => `$${Math.round(x).toLocaleString('en-US')}`;
+  const edits = { Deals: (s) => pn.setDeals(s, 15), Spend: (s) => pn.setSpend(s, 110000), 'Cost Per Deal': (s) => pn.setCpd(s, 7000), 'Average Deal': (s) => pn.setAvg(s, 22000), Revenue: (s) => pn.setRevenue(s, 300000) };
+  for (const r of Function(`return ${rows}`)()) { const s = { source: 'S', kind: 'marketing', cpd: 8000, deals: [4, 4, 4], spend: [32000, 32000, 32000], exits: [{ exit: 'Wholesale', deals: 12, avg: 20000 }] }; edits[r[0]](s); assert.deepEqual(r.slice(2), [String(pn.dealsOf(s)), usd(pn.spendOf(s)), usd(s.cpd), usd(pn.avgOf(s)), usd(pn.revenueOf(s))], r[0]); }
+  const s = { source: 'S', kind: 'marketing', cpd: 1, deals: [0, 0, 0], spend: [0, 0, 0], exits: [] }; pn.setDeals(s, 13); assert.deepEqual(s.deals, [5, 4, 4]);
+});
