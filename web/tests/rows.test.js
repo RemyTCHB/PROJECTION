@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanRow, pack, parseDate, parseMoney, shardOf, unpack } from '../engine/rows.js';
+import { webConfig } from '../api/[op].js';
 import { DEFAULT_ACCESS, NONE, cleanAccess, permsFor } from '../engine/access.js';
 
 test('dates people and spreadsheets write', () => {
@@ -19,4 +20,15 @@ test('access: person beats role, and no money means no cost pages', () => {
   const role = permsFor(c, { email: 'b@x.com', role: 'lead' }), own = permsFor(c, { email: 'a@x.com', role: 'lead' });
   assert.deepEqual([role.projections, role.revenues, role.reads.costs], ['none', 'edit', false]); assert.deepEqual([own.projections, own.revenues, own.reads.costs], ['view', 'none', true]);
   assert.equal(permsFor(c, { email: 'o@x.com', owner: true }).manage, true); assert.throws(() => cleanAccess({ roles: { lead: { costs: 'all' } } }));
+});
+test('Firebase settings are read as Firebase shows them', () => {
+  const shown = `// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIza-x_1",
+  authDomain: "demo.firebaseapp.com",
+  projectId: "demo",
+  appId: "1:2:web:3"
+};`;
+  const want = { apiKey: 'AIza-x_1', authDomain: 'demo.firebaseapp.com', projectId: 'demo', appId: '1:2:web:3' };
+  assert.deepEqual(webConfig(shown), want); assert.deepEqual(webConfig(JSON.stringify(want)), want); assert.throws(() => webConfig('{ apiKey: "x" }'), /not complete/);
 });
