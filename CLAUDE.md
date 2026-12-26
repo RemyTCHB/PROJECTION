@@ -101,3 +101,12 @@ sync when a rule changes.
 - Every push to this branch redeploys https://tchb-projection.streamlit.app/: test before pushing.
 - Run `uv run pytest` and `uv run ruff check .` before committing. Regenerate `requirements.txt` when
   dependencies change.
+
+## The web app (`web/`, branch `web-app`; owner's decision, 2026-12-25)
+- Replaces the Streamlit app and the Google Sheet: data is entered in the app (Vercel + Firebase, projections.totalchb.com),
+  following the Hub's `docs/APP-STANDARD.md`. Streamlit keeps running until the owner approves the switch.
+- 2026 is loaded once from the sheet (`web/tools/sheet_to_load.py` makes the load file) after the owner posts the last
+  costs. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
+- The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
+- Access is by role and person (Access Panel), Managers only until the owner decides. Setup: `web/SETUP.md`.
+- The repository is public: no real names, emails, rows or keys in `web/`; tests and screenshots use made-up data.

@@ -67,6 +67,10 @@ if __name__ == "__main__":
 
     start = DEFAULT_SETTINGS["start_date"]
     data, skipped = convert(fetch_raw(load_secrets()), start)
+    blank = [r for r in data["costs"] if r["cost"] is None]  # counted as $0 today, so loaded as $0
+    for r in blank:
+        r["cost"] = 0
+    print("blank costs loaded as $0:", ", ".join(f"{r['date'][:7]} {r['source']}" for r in blank) or "none")
     with open(sys.argv[1], "w") as f:
         json.dump({"kind": "projection-load", "start_date": start, **data}, f)
     print({k: len(v) for k, v in data.items()}, "skipped", len(skipped))

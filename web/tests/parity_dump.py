@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Expected answers from the Python engine, for web/tests/parity.test.js.
 
     PYTHONPATH=.:web/tools uv run python web/tests/parity_dump.py OUT.json          made-up fixture (committed)
