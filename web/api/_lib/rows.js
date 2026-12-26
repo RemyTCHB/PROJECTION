@@ -103,23 +103,10 @@ async function undoUpload(who, tab, input) {
   }
   return { deleted: count, kept };
 }
-/** Empty a table before loading it again. A copy of every document is kept in trash/ (server only). */
-async function clear(who, tab) {
-  if (!who.perms.manage) refuse(403, 'Only people who manage access can clear a table.');
-  const docs = (await db().collection(tab).get()).docs, stamp = Date.now(); let count = 0;
-  for (const { ref } of docs) await db().runTransaction(async (tx) => {
-    const data = (await tx.get(ref)).data(); if (!data) return;
-    tx.set(db().doc(`trash/${stamp}-${tab}-${ref.id}`), { ...data, tab, shard: ref.id, by: who.email, at: stamp });
-    tx.delete(ref); count += Object.keys(data.rows || {}).length;
-  });
-  await db().runTransaction(async (tx) => audit(tx, who, { tab, action: 'clear', count, items: '[]' }));
-  return { deleted: count };
-}
-
 export async function rows(who, input) {
   const { tab, action } = input;
   if (!isTable(tab)) refuse(400, 'Unknown table.');
   if (who.perms[TABLES[tab].edit] !== 'edit') refuse(403, `You can't change ${TABLES[tab].label}.`);
-  const run = { save, delete: remove, restore, undo_upload: undoUpload, clear }[action];
+  const run = { save, delete: remove, restore, undo_upload: undoUpload }[action];
   return run ? run(who, tab, input) : refuse(400, 'Unknown action.');
 }

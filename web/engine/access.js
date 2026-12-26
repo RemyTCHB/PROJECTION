@@ -1,8 +1,8 @@
-// Who can do what. The access panel saves {roles: {manager: {...}, ...}, people: {email: {...}}}; the server works out
-// each person's permissions from it and their role in the Team Hub. A person's own setting wins over their role's.
-export const ROLES = { manager: 'Managers', admin: 'Admins', lead: 'Team Leaders', member: 'Members' };
-// Pages put away by the owner (2026-12-26, Backtest 2026-12-27): nobody can open them and their data isn't sent, but it stays in the database.
-// To bring one back, take its key out of ARCHIVED.
+// Who can do what. Members are added by hand on the Team Members page: {people: {email: {name, ...permissions}}}. The
+// server works out permissions from it on every request. The owner (OWNER_EMAILS in Vercel) always has everything.
+
+// Pages put away by the owner (2026-12-26, Backtest 2026-12-27): nobody can open them and their data isn't sent, but it
+// stays in the database. To bring one back, take its key out of ARCHIVED.
 export const ARCHIVED = ['kpis', 'pta', 'funnel', 'backtest'];
 const ALL_PAGES = {
   projections: { label: 'Projections', levels: ['none', 'view', 'edit'], money: true },
@@ -17,35 +17,39 @@ const ALL_PAGES = {
 };
 export const PAGES = Object.fromEntries(Object.entries(ALL_PAGES).filter(([k]) => !ARCHIVED.includes(k)));
 export const SWITCHES = {
-  money: { label: 'See Costs And Profit', help: 'Off hides every cost, profit and ROAS. Projections, Costs and Backtest need it.' },
-  manage: { label: 'Manage Access', help: 'Open this panel, load or clear data, and see the Change History.' },
+  money: { label: 'See Costs And Profit', help: 'Off hides Projections, Costs, and every cost and profit number.' },
+  manage: { label: 'Manage Team Members', help: 'Add and remove people, change what they can do, and see the Change History.' },
 };
-const every = (level, on) => ({ ...Object.fromEntries(Object.entries(PAGES).map(([k, p]) => [k, level === 'none' ? 'none' : p.levels.at(-1)])), money: on, manage: on });
-export const FULL = every('edit', true);
-export const NONE = every('none', false);
-export const DEFAULT_ACCESS = { roles: { manager: FULL, admin: NONE, lead: NONE, member: NONE }, people: {} };
+const every = (f) => Object.fromEntries(Object.entries(PAGES).map(([k, p]) => [k, f(k, p)]));
+export const NONE = { ...every(() => 'none'), money: false, manage: false };
+export const FULL = { ...every((k, p) => p.levels.at(-1)), money: true, manage: true };
+/** The two ready-made choices when adding someone. */
+export const PRESETS = {
+  view: { label: 'View Only', help: 'Sees everything, changes nothing.', grant: { ...every((k) => (k === 'settings' ? 'none' : 'view')), money: true, manage: false } },
+  edit: { label: 'Can Edit', help: 'Changes plans, costs, revenues and settings.', grant: { ...FULL, manage: false } },
+};
+/** 'view', 'edit' or 'custom': which ready-made choice someone's pages match. */
+export const presetOf = (g) => Object.keys(PRESETS).find((k) => Object.keys(PAGES).every((p) => g[p] === PRESETS[k].grant[p])) || 'custom';
 
 /** Only known keys with allowed values. Throws on anything else. */
-export function cleanGrant(g, partial = false) {
-  const out = {};
+export function cleanGrant(g) {
+  const out = { ...NONE };
   for (const [k, v] of Object.entries(g || {})) {
     if (ARCHIVED.includes(k)) continue;  // saved before the page was put away
     if (PAGES[k]) { if (!PAGES[k].levels.includes(v)) throw new Error(`Bad level for ${k}.`); } else if (SWITCHES[k]) { if (typeof v !== 'boolean') throw new Error(`Bad value for ${k}.`); } else throw new Error(`Unknown permission ${k}.`);
     out[k] = v;
   }
-  return partial ? out : { ...NONE, ...out };
+  return out;
 }
-export function cleanAccess(c) {
-  const roles = Object.fromEntries(Object.keys(ROLES).map((r) => [r, cleanGrant(c?.roles?.[r])])), people = {};
-  for (const [e, g] of Object.entries(c?.people || {})) {
-    if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(e)) throw new Error('That email address is not valid.');
-    const x = cleanGrant(g, true); if (Object.keys(x).length) people[e.toLowerCase()] = x;
-  }
-  return { roles, people };
+export const isEmail = (e) => typeof e === 'string' && e.length <= 200 && /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(e);
+/** The members list as it is kept, whatever version saved it (older ones also held roles, and no names). */
+export function membersOf(config) {
+  return Object.entries(config?.people || {}).map(([email, { name, ...g }]) => { const grant = { ...NONE }; for (const [k, v] of Object.entries(g)) if (PAGES[k]?.levels.includes(v) || (SWITCHES[k] && typeof v === 'boolean')) grant[k] = v; return { email, name: name || '', grant }; })
+    .sort((a, b) => ((a.name || a.email).toLowerCase() < (b.name || b.email).toLowerCase() ? -1 : 1));
 }
 /** A person's permissions, plus which data the database lets them read. */
-export function permsFor(config, { email, role = '', owner = false }) {
-  const c = config || DEFAULT_ACCESS, p = owner ? { ...FULL } : { ...NONE, ...(c.roles[role] || {}), ...(c.people[email] || {}) };
+export function permsFor(config, { email, owner = false }) {
+  const p = owner ? { ...FULL } : { ...(membersOf(config).find((m) => m.email === email)?.grant || NONE) };
   for (const k of ARCHIVED) p[k] = 'none';
   if (!p.money) for (const [k, x] of Object.entries(PAGES)) if (x.money) p[k] = 'none';
   const any = (...ks) => ks.some((k) => p[k] !== 'none');
@@ -55,6 +59,6 @@ export function permsFor(config, { email, role = '', owner = false }) {
     kpis: any('kpis', 'pta', 'funnel'),
     projections: any('projections'),
   };
-  p.any = Object.keys(PAGES).some((k) => p[k] !== 'none');
+  p.any = Object.keys(PAGES).some((k) => p[k] !== 'none') || p.manage;
   return p;
 }

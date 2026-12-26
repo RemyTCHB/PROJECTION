@@ -1,6 +1,6 @@
 # Setting Up The Projection Tool
 
-About 15 minutes to be live, then two extras. Keys go straight from Firebase into Vercel: never into a chat, a file or GitHub.
+About 15 minutes to be live, then your own address and your team. Keys go straight from Firebase into Vercel: never into a chat, a file or GitHub.
 
 ## 1. Firebase (the database and sign-in)
 1. Go to console.firebase.google.com with your company account. **Create a project**, name it `tchb-projections`, Google Analytics off.
@@ -24,18 +24,12 @@ About 15 minutes to be live, then two extras. Keys go straight from Firebase int
 4. **Deploy**, and copy the `….vercel.app` address it gives you.
 5. Back in Firebase: **Authentication > Settings > Authorized domains > Add domain**: paste that address, without `https://`.
 
-## 3. Load The Data
-1. Open the address and sign in. Your photo > **Settings > Load Starting Data** > choose the load file > **Load Everything**.
-2. **Import Projections**: choose the backup from the old app (its Settings > Download Backup).
+You're live: open the address and sign in. (The 2026 data and saved projections were loaded once, in December 2026.)
 
-You're live.
-
-## 4. Your Own Address (any time)
+## 3. Your Own Address (any time)
 Vercel > **Settings > Domains > Add** `projections.totalchb.com`, then add the DNS record it shows where totalchb.com is managed. Add the same address to Firebase's Authorized domains.
 
-## 5. The Team Hub (before inviting the team)
-Until this is done, people get in only if you add them by email in the Access Panel.
-1. In the Hub's Claude session, paste: *"Accept a new app secret named PROJECTIONS_SECRET for the read-only team list in api/title-agent/team.js, the same way HEAT_MAP_SECRET is accepted."*
-2. Make up a long random password. Add it in the Hub's Vercel settings as `PROJECTIONS_SECRET`, and in this project's as `HUB_SYNC_SECRET`. Redeploy both.
+## 4. Your Team
+Your photo > **Team Members > Add Member**: name, Google address, and View Only, Can Edit or Choose Per Page. Only people on that list (and `OWNER_EMAILS`) can sign in.
 
 If someone signs in with a second address, add `EMAIL_ALIASES` = `second@address=first@address`.

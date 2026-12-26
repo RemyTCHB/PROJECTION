@@ -2,6 +2,8 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/ui.js';
 import { parseDate, parseMoney } from '../engine/rows.js';
 import { addMonths, daysIn, lastDay } from '../engine/periods.js';
+import { PALETTE, cleanHex, colorOf } from '../engine/colors.js';
+import { store } from './data.js';
 import { day as showDay, easternDay } from './format.js';
 
 export { html };
@@ -12,6 +14,8 @@ const PATHS = {
   grip: 'M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', search: 'M11 18a7 7 0 100-14 7 7 0 000 14M16 16l5 5', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', reset: 'M20 12a8 8 0 11-2.5-5.800M20 3v4h-4', sort: 'M7 4v16M4 17l3 3 3-3M14 6h7M14 11h5M14 16h3',
 };
 export const Icon = ({ name, size = 18 }) => html`<svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${PATHS[name]} /></svg>`;
+/** A source or exit in its color (picked in Settings, or the suggestion). The text is darkened so any color stays readable. */
+export const Chip = ({ kind = 'source', name }) => (name ? html`<span class="chip" style=${`--c:${colorOf(store.settings, kind, name)}`}>${name}</span>` : '—');
 export const Btn = ({ icon, children, kind = '', cls = '', ...p }) => html`<button type="button" class=${`g-btn g-sm ${kind ? `g-${kind}` : ''} ${children ? '' : 'g-icon'} ${cls}`} ...${p}>${icon && html`<${Icon} name=${icon} />`}${children}</button>`;
 export const Tabs = ({ options, value, onChange, label }) => html`<div class="g-tabs fade-x" role="group" aria-label=${label}>${options.map(([k, t]) => html`<button type="button" key=${k} aria-pressed=${String(k === value)} onClick=${() => onChange(k)}>${t}</button>`)}</div>`;
 export const Choice = ({ label, options, value, onChange }) => html`<div class="ctl"><span class="lbl">${label}</span><${Tabs} ...${{ options, value, onChange, label }} /></div>`;
@@ -40,7 +44,7 @@ export function Dialog({ title, onClose, children, wide = false, actions }) {
 }
 
 /** Text field with the names already in use to pick from. Anything can be typed. */
-export function Pick({ value, onChange, options, id, onKeyDown, onBlur, autoFocus, placeholder, invalid }) {
+export function Pick({ value, onChange, options, id, kind, onKeyDown, onBlur, autoFocus, placeholder, invalid }) {
   const [open, setOpen] = useState(false), [at, setAt] = useState(-1), [typed, setTyped] = useState(false), box = useRef(), pop = useRef();
   const q = typed ? value.trim().toLowerCase() : '', shown = useMemo(() => options.filter((o) => o && (!q || o.toLowerCase().includes(q))).slice(0, 60), [options, q]);
   const show = open && shown.length > 0;
@@ -60,7 +64,7 @@ export function Pick({ value, onChange, options, id, onKeyDown, onBlur, autoFocu
   };
   return html`<input ref=${box} id=${id} value=${value} placeholder=${placeholder} autocomplete="off" autoFocus=${autoFocus} class=${invalid ? 'g-invalid' : ''} role="combobox" aria-expanded=${String(show)}
       onFocus=${() => { setTyped(false); setOpen(true); }} onClick=${() => setOpen(true)} onInput=${(e) => { setTyped(true); setAt(-1); setOpen(true); onChange(e.target.value, false); }} onKeyDown=${key} onBlur=${(e) => { setOpen(false); onBlur?.(e); }} />
-    ${show && html`<div class="g-pop pick" popover="manual" ref=${pop} role="listbox">${shown.map((o, i) => html`<button type="button" key=${o} class=${`g-item ${i === at ? 'at' : ''}`} role="option" aria-selected=${String(o === value)} onMouseDown=${(e) => { e.preventDefault(); pick(o); }}>${o}</button>`)}</div>`}`;
+    ${show && html`<div class="g-pop pick" popover="manual" ref=${pop} role="listbox">${shown.map((o, i) => html`<button type="button" key=${o} class=${`g-item ${i === at ? 'at' : ''}`} role="option" aria-selected=${String(o === value)} onMouseDown=${(e) => { e.preventDefault(); pick(o); }}>${kind ? html`<${Chip} kind=${kind} name=${o} />` : o}</button>`)}</div>`}`;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -93,6 +97,19 @@ export function DateField({ value, onChange, id, invalid, onKeyDown, onBlur, aut
       ${years ? html`<div class="calmonths">${MONTHS.map((m, i) => html`<button type="button" tabindex="-1" key=${m} class=${Number(month.slice(5)) === i + 1 ? 'on' : ''} onClick=${() => { setAt(`${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}-01`); setYears(false); }}>${m.slice(0, 3)}</button>`)}</div>`
         : html`<div class="calgrid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => html`<i key=${`h${i}`}>${d}</i>`)}${Array.from({ length: first }, (_, i) => html`<span key=${`b${i}`}></span>`)}${Array.from({ length: n }, (_, i) => i + 1).map((d) => html`<button type="button" tabindex="-1" key=${d} class=${`${iso(d) === parsed.slice(0, 10) ? 'on' : ''} ${iso(d) === today ? 'today' : ''} ${iso(d) === at ? 'at' : ''}`} aria-label=${`${MONTHS[Number(month.slice(5)) - 1]} ${d}`} onClick=${() => pick(iso(d))}>${d}</button>`)}</div>`}
       <div class="calfoot"><button type="button" tabindex="-1" class="link" onClick=${() => pick(today)}>Today</button>${monthEnd && html`<button type="button" tabindex="-1" class="link" onClick=${() => pick(lastDay(month))}>End Of Month</button>`}</div></div>`}</span>`;
+}
+
+/** A round swatch that opens the colors: pick one, type a code, or go back to the suggestion (onPick('')). */
+export function ColorPick({ kind, name, onPick, disabled }) {
+  const [open, setOpen] = useState(false), [text, setText] = useState(''), box = useRef(), pop = useRef(), now = colorOf(store.settings, kind, name), hex = cleanHex(text), done = (v) => { setOpen(false); if (v !== now) onPick(v); };
+  useLayoutEffect(() => {
+    const p = pop.current; if (!p) return undefined; setText(now);
+    const r = box.current.getBoundingClientRect(), w = 268, h = 262, up = innerHeight - r.bottom < h + 12 && r.top > innerHeight - r.bottom; p.showPopover?.(); Object.assign(p.style, { width: `${w}px`, left: `${Math.max(8, Math.min(r.left - 10, innerWidth - w - 8))}px`, top: up ? 'auto' : `${r.bottom + 6}px`, bottom: up ? `${innerHeight - r.top + 6}px` : 'auto' });
+    const away = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !p.contains(e.target) && !box.current?.contains(e.target)) { if (e.type === 'keydown') e.stopPropagation(); setOpen(false); } }; addEventListener('pointerdown', away, true); addEventListener('scroll', away, true); addEventListener('keydown', away, true); return () => { removeEventListener('pointerdown', away, true); removeEventListener('scroll', away, true); removeEventListener('keydown', away, true); };
+  }, [open]);
+  return html`<button type="button" ref=${box} class="swatch" style=${`--c:${now}`} disabled=${disabled} title="Change color" aria-label=${`Color of ${name}`} onClick=${() => setOpen(!open)}></button>
+    ${open && html`<div class="g-pop colors" popover="manual" ref=${pop} role="dialog" aria-label=${`Color of ${name}`}><div class="palette">${Object.entries(PALETTE).map(([n, v]) => html`<button type="button" key=${n} class=${`swatch big ${v === now ? 'on' : ''}`} style=${`--c:${v}`} title=${n} aria-label=${n} onClick=${() => done(v)}></button>`)}</div>
+      <div class="hexrow"><span class="swatch big" style=${`--c:${hex || now}`}></span><input value=${text} aria-label="Color code" maxlength="7" onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && hex) done(hex); }} /><${Btn} disabled=${!hex} onClick=${() => done(hex)}>Use<//></div><button type="button" class="link" onClick=${() => { setOpen(false); onPick(''); }}>Use The Suggested Color</button></div>`}`;
 }
 
 /** A number you type in a table: formatted until you click it. onEdit gets the number, or undefined when it's put back. */

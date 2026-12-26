@@ -108,7 +108,11 @@ sync when a rule changes.
 - 2026 is loaded once from the sheet (`web/tools/sheet_to_load.py` makes the load file) after the owner posts the last
   costs. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
 - The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
-- Access is for managers only (owner, 2026-12-26): each is added by email in the Access Panel ("Same As Managers"); the Hub team list is supported but not connected. Setup: `web/SETUP.md`.
+- Members are added by hand on Team Members (owner, 2026-12-27; `web/app/team.js`, `engine/access.js`): View Only, Can Edit or per page, plus See Costs And Profit and
+  Manage Team Members. No Hub, no roles. The owner is `OWNER_EMAILS` in Vercel. Setup: `web/SETUP.md`.
+- Top tabs are Projections, Costs, Revenues only; Data Quality, Settings, Team Members, Change History and Help are in the photo menu.
+- Every source, exit and cost line has a color (`engine/colors.js`: suggestions, overridden by the `colors` setting); show names with `Chip` so a change
+  reaches everywhere. Settings lists active and inactive sources (`inactive_sources` plus any other source in the data) and Download Backup; no load, import or clear.
 - Projections is a live planner (owner, 2026-12-26; `web/engine/planner.js`, `web/app/projections.js`): one plan per quarter kept by month (whole
   deals and spend per month; quarter = its months). Always true: spend = deals × cost per deal, revenue = deals × average deal. It replaces the
   one-driver-per-source model, Apply Changes and the profit-target plans above; those stay only to open older saves (`fromClassic`), for the

@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from '../engine/config.js';
 import { unpack } from '../engine/rows.js';
 import { easternDay } from './format.js';
 
-export const store = { phase: 'boot', message: '', me: null, perms: null, team: [], settings: DEFAULT_SETTINGS, projections: {}, presence: {},
+export const store = { phase: 'boot', message: '', me: null, perms: null, settings: DEFAULT_SETTINGS, projections: {}, presence: {},
   raw: { costs: [], revenues: [], kpis: [] }, ready: { settings: false }, sync: 'live', lastSaved: 0, failed: '', offset: 0, version: 0 };
 const subs = new Set();
 let queued = false;
@@ -83,9 +83,9 @@ async function checkIn(again = false) {
   if (!auth.currentUser) return;
   try {
     const t = Date.now(), s = await api('session', {}, true), was = JSON.stringify(store.perms);
-    store.offset = s.now - (t + Date.now()) / 2; checkedAt = Date.now(); Object.assign(store, { me: s.me, perms: s.perms, team: s.team, phase: s.perms.any ? 'ready' : 'denied' });
+    store.offset = s.now - (t + Date.now()) / 2; checkedAt = Date.now(); Object.assign(store, { me: s.me, perms: s.perms, phase: s.perms.any ? 'ready' : 'denied' });
     if (again || was !== JSON.stringify(s.perms)) listen();
-    if (!watching) watching = fb.onSnapshot(fb.doc(base, `access/${s.me.login}`), (() => { let seen; return (d) => { const c = d.data()?.changed; if (seen !== undefined && c !== seen) checkIn(); seen = c || null; }; })(), () => {});
+    if (!watching) watching = fb.onSnapshot(fb.doc(base, `access/${s.me.login}`), (() => { let seen; return (d) => { const c = d.data()?.changed ?? null; if (seen !== undefined && c !== seen) checkIn(); seen = c; }; })(), () => {});
     present(); changed();
   } catch (e) {
     if (e.status === 403) store.phase = 'denied'; else if (e.status === 401) { await fb.signOut(auth); return; } else if (!store.perms) { store.phase = 'error'; store.message = e.message; }
@@ -93,7 +93,7 @@ async function checkIn(again = false) {
   }
 }
 const DEVICE = (() => { try { return (sessionStorage.device ||= batchId()); } catch { return batchId(); } })();
-const presence = (at) => { if (store.perms?.any) fb.setDoc(fb.doc(base, `presence/${store.me.login}`), { name: store.me.name, photo: store.me.photo || '', dept: store.me.dept || '', devices: { [DEVICE]: at ? { at, phone: innerWidth < 640 } : fb.deleteField() } }, { merge: true }).catch(() => {}); };
+const presence = (at) => { if (store.perms?.any) fb.setDoc(fb.doc(base, `presence/${store.me.login}`), { name: store.me.name, photo: store.me.photo || '', devices: { [DEVICE]: at ? { at, phone: innerWidth < 640 } : fb.deleteField() } }, { merge: true }).catch(() => {}); };
 const present = () => presence(now());
 export async function signIn() { const p = new fb.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); try { await fb.signInWithPopup(auth, p); } catch (e) { if (!/popup-closed|cancelled/.test(e.code || '')) { store.message = "Google sign-in didn't finish. Please try again."; changed(); } } }
 export async function signOut() { presence(0); await new Promise((r) => { setTimeout(r, 150); }); await fb.signOut(auth); }
@@ -108,7 +108,7 @@ export async function boot() {
   } catch (e) { store.phase = 'error'; store.message = e.message || "The app couldn't start."; changed(); return; }
   fb.onAuthStateChanged(auth, (u) => {
     stopAll(); if (watching) { watching(); watching = null; }
-    Object.assign(store, { me: null, perms: null, team: [], projections: {}, presence: {}, raw: { costs: [], revenues: [], kpis: [] }, ready: { settings: false }, message: '' });
+    Object.assign(store, { me: null, perms: null, projections: {}, presence: {}, raw: { costs: [], revenues: [], kpis: [] }, ready: { settings: false }, message: '' });
     if (u) { store.phase = 'boot'; changed(); checkIn(true); } else { store.phase = 'signin'; changed(); }
   });
   setInterval(() => { if (store.phase === 'ready') present(); if (auth.currentUser && Date.now() - checkedAt > 6e5) checkIn(); }, 6e4);

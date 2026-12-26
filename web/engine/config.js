@@ -13,6 +13,8 @@ export const DEFAULT_SETTINGS = {
   scale_cap: 1.5,
   lookback_default: 'last_quarter',
   cohort_immature_months: 2,
+  inactive_sources: [],  // named as inactive in Settings; any other source that isn't active counts as inactive too
+  colors: {},  // picked in Settings; the rest use the suggestions in colors.js
   quality_done: [],  // Data Quality checks someone said are right
 };
 

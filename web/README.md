@@ -1,6 +1,6 @@
 # Projection Tool (Web App)
 
-Quarter projections, costs, revenues, KPIs, PTA, funnel and backtest for Total Cash Home Buyers. Data is typed or uploaded
+Projections, costs and revenues for Total Cash Home Buyers. Data is typed or uploaded
 in the app and everyone sees each change at once. Setup: [SETUP.md](SETUP.md).
 
 | Folder | What it holds |
@@ -15,7 +15,7 @@ in the app and everyone sees each change at once. Setup: [SETUP.md](SETUP.md).
 - `costs/{year}`, `revenues/{year}`, `kpis/{month}`: `rows` maps a row id to the row as text. A row stays in its document when its date changes. A full month (2,000 rows) continues in `2026-03.2`.
 - Each row has a version `v`; an edit made on an old version is refused, so nobody overwrites anybody.
 - `projections/{quarter}` is the latest version, `…/versions/{n}` every version. `audit/` is the Change History, `trash/` copies of cleared tables.
-- `meta/access` is the Access Panel, `access/{email}` what the rules read (valid an hour, renewed every 10 minutes).
+- `meta/access` is the Team Members list (added by hand, no Hub), `access/{email}` what the rules read (valid an hour, renewed every 10 minutes).
 - KPI names and phones are never read. A GHL link becomes a one-way key in the browser.
 
 ## Tests

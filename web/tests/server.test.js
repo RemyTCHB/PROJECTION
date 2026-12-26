@@ -4,7 +4,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from '../tools/dev.js';
 import { db } from '../api/_lib/base.js';
-import { NONE } from '../engine/access.js';
+import { FULL, NONE, PRESETS } from '../engine/access.js';
 import { newProjection } from '../engine/plan.js';
 import { DEFAULT_SETTINGS } from '../engine/config.js';
 
@@ -26,7 +26,7 @@ const cost = { date: '1/31/2026', source: 'PPC A', cost: '$1,250.50' }, deal = {
 
 before(async () => {
   server = await start(PORT);
-  await db().doc('meta/team').set({ at: Date.now() + 1e9, people: [[MGR, 'manager'], [LEAD, 'lead'], [MEMBER, 'member']].map(([email, role]) => ({ email, role, name: email, dept: 'ACQ', photo: '' })) });
+  await db().doc('meta/access').set({ roles: { manager: FULL }, people: { [MGR]: FULL } });  // as the first version saved it: roles, and no names
 });
 after(() => { server.close(); setTimeout(() => process.exit(), 200).unref(); });
 
@@ -35,9 +35,9 @@ test('only verified company accounts get in', async () => {
   assert.equal((await call('someone@gmail.com', 'session')).status, 403);
   await token('fake@totalchb.com', false); assert.equal((await call('fake@totalchb.com', 'session')).status, 403);
 });
-test('managers get everything by default, everyone else nothing', async () => {
-  const m = await call(MGR, 'session'); assert.equal(m.perms.costs, 'edit'); assert.equal(m.perms.manage, true); assert.equal(m.team.length, 3);
-  const l = await call(LEAD, 'session'); assert.equal(l.perms.any, false); assert.equal(l.team.length, 0);
+test('members get what they were given, everyone else nothing', async () => {
+  const m = await call(MGR, 'session'); assert.equal(m.perms.costs, 'edit'); assert.equal(m.perms.manage, true);
+  const l = await call(LEAD, 'session'); assert.equal(l.perms.any, false);
   assert.equal((await call(LEAD, 'rows', { tab: 'revenues', action: 'save', rows: [deal] })).status, 403);
   assert.equal(await read(MGR, 'costs/2026'), 404); assert.equal(await read(LEAD, 'costs/2026'), 403);
 });
@@ -73,21 +73,18 @@ test('a full document continues in a second one', async () => {
   const ids = (await db().collection('revenues').get()).docs.map((d) => d.id).filter((x) => x.startsWith('2027')); assert.deepEqual(ids.sort(), ['2027', '2027.2']);
   await call(MGR, 'rows', { tab: 'revenues', action: 'undo_upload', batch: 'batch00002' });
 });
-test('the access panel: per role and per person, enforced by the server and the database at once', async () => {
-  assert.equal((await call(LEAD, 'access', { action: 'get' })).status, 403);
-  const all = (await call(MGR, 'access', { action: 'get' })).config;
-  const roles = { ...all.roles, lead: { ...NONE, revenues: 'edit', projections: 'edit' } };
-  await call(MEMBER, 'session'); await call(LEAD, 'session');
-  assert.equal((await call(MGR, 'access', { action: 'save', config: { roles, people: { [MEMBER]: { quality: 'view', kpis: 'edit' } } } })).status, 200);
-  assert.equal((await call(LEAD, 'rows', { tab: 'revenues', action: 'save', rows: [deal] })).status, 200);
-  assert.equal((await call(LEAD, 'rows', { tab: 'costs', action: 'save', rows: [cost] })).status, 403);
+test('team members: added by hand with their access, enforced by the server and the database at once', async () => {
+  const put = (by, email, grant, more = {}) => call(by, 'access', { action: 'save', email, name: 'Some One', grant, isNew: true, ...more });
+  assert.equal((await call(LEAD, 'access', { action: 'get' })).status, 403); await call(MEMBER, 'session'); await call(LEAD, 'session');
+  const a = await put(MGR, ` ${LEAD.toUpperCase()} `, { ...NONE, revenues: 'edit', projections: 'edit' }); assert.equal(a.status, 200); assert.deepEqual(a.members.map((m) => m.email), [MGR, LEAD]); assert.equal(a.members[0].grant.manage, true);
+  assert.equal((await put(MGR, LEAD, PRESETS.view.grant)).status, 409); assert.equal((await put(MGR, 'x@gmail.com', PRESETS.view.grant)).status, 400); assert.equal((await put(MGR, 'nope', PRESETS.view.grant)).status, 400); assert.equal((await put(MGR, MEMBER, NONE)).status, 400); assert.equal((await put(MGR, MEMBER, PRESETS.view.grant, { name: ' ' })).status, 400); assert.equal((await put(MGR, OWNER, PRESETS.view.grant)).status, 400);
+  assert.equal((await call(LEAD, 'rows', { tab: 'revenues', action: 'save', rows: [deal] })).status, 200); assert.equal((await call(LEAD, 'rows', { tab: 'costs', action: 'save', rows: [cost] })).status, 403);
   assert.equal((await call(LEAD, 'session')).perms.projections, 'none');  // needs See Costs And Profit
   assert.deepEqual([await read(LEAD, 'revenues/2026'), await read(LEAD, 'costs/2026'), await read(LEAD, 'audit')], [200, 403, 403]);
-  assert.deepEqual([await read(MEMBER, 'revenues/2026'), await read(MEMBER, 'costs/2026'), await read(MEMBER, 'meta/team'), await read(MEMBER, `access/${LEAD}`)], [200, 403, 403, 403]);
-  assert.equal((await call(MEMBER, 'rows', { tab: 'revenues', action: 'save', rows: [deal] })).status, 403);
-  assert.equal((await call(MGR, 'access', { action: 'save', config: { roles: { ...roles, manager: NONE } } })).status, 400);  // can't lock yourself out
-  assert.equal((await call(MGR, 'access', { action: 'save', config: { roles, people: {} } })).status, 200);
-  assert.equal(await read(MEMBER, 'revenues/2026'), 403);  // taken away straight away
+  assert.equal((await put(MGR, MEMBER, PRESETS.view.grant)).status, 200); assert.deepEqual([await read(MEMBER, 'revenues/2026'), await read(MEMBER, 'costs/2026'), await read(MEMBER, 'meta/access'), await read(MEMBER, `access/${LEAD}`)], [200, 200, 403, 403]);
+  assert.equal((await call(MEMBER, 'rows', { tab: 'revenues', action: 'save', rows: [deal] })).status, 403); assert.equal((await call(MEMBER, 'settings', { changes: { scale_cap: 2 } })).status, 403);
+  assert.equal((await call(MGR, 'access', { action: 'save', email: MGR, name: 'Me', grant: PRESETS.edit.grant })).status, 400); assert.equal((await call(MGR, 'access', { action: 'remove', email: MGR })).status, 400);  // can't lock yourself out
+  assert.equal((await call(MGR, 'access', { action: 'remove', email: MEMBER })).status, 200); assert.equal(await read(MEMBER, 'revenues/2026'), 403);  // taken away straight away
 });
 test('nobody can write to the database from the page, and an old check-in stops working', async () => {
   const r = await fetch(`${FS}/revenues/2026?updateMask.fieldPaths=x`, { method: 'PATCH', headers: { authorization: `Bearer ${await token(MGR)}`, 'content-type': 'application/json' }, body: '{"fields":{"x":{"stringValue":"y"}}}' }); assert.equal(r.status, 403);
@@ -108,8 +105,8 @@ test('settings are checked', async () => {
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 2, active_sources: ['PPC A'] } })).status, 200);
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 'big' } })).status, 400); assert.equal((await call(MGR, 'settings', { changes: { other: 1 } })).status, 400);
 });
-test('clearing a table keeps a copy', async () => {
-  assert.equal((await call(LEAD, 'rows', { tab: 'revenues', action: 'clear' })).status, 403);
-  const c = await call(MGR, 'rows', { tab: 'revenues', action: 'clear' }); assert.ok(c.deleted >= 1);
-  assert.ok((await db().collection('trash').get()).size >= 1); assert.equal((await db().collection('revenues').get()).size, 0);
+test('colors and source lists: checked, and replaced whole', async () => {
+  const set = (changes) => call(MGR, 'settings', { changes }), now = async () => (await db().doc('settings/app').get()).data();
+  assert.equal((await set({ colors: { 'source|SEO (A.COM)': '#112233', 'exit|Fix & Flip': '#445566' }, inactive_sources: ['Old'] })).status, 200); assert.equal((await set({ colors: { 'exit|Fix & Flip': '#445566' } })).status, 200); assert.deepEqual((await now()).colors, { 'exit|Fix & Flip': '#445566' }); assert.deepEqual((await now()).inactive_sources, ['Old']);
+  for (const colors of [{ 'source|A': 'red' }, { 'other|A': '#112233' }, ['#112233'], { 'source|A': '#112233;}' }]) assert.equal((await set({ colors })).status, 400);
 });

@@ -1,0 +1,48 @@
+// Team Members: add someone by hand and choose what they can do, in one step. Also the change history.
+import { PAGES, PRESETS, SWITCHES, isEmail, presetOf } from '../engine/access.js';
+import { TABLES } from '../engine/rows.js';
+import { useEffect, useState } from '../vendor/ui.js';
+import { api, fetchDocs, useStore } from './data.js';
+import { Box, Btn, Dialog, Empty, Head, Note, Pill, Table, Tabs, Title, ask, html, toast } from './ui.js';
+import { cents, day, plural, stamp } from './format.js';
+
+const LEVEL = { none: 'Hidden', view: 'View', edit: 'Edit' };
+const Switch = ({ k, on, set }) => html`<div class="swrow"><button type="button" class="g-switch" role="switch" aria-checked=${String(on)} aria-label=${SWITCHES[k].label} onClick=${() => set(!on)}></button><span><b>${SWITCHES[k].label}</b><small>${SWITCHES[k].help}</small></span></div>`;
+function MemberDialog({ member, domains, onClose, onDone, onRemove }) {
+  const [name, setName] = useState(member?.name || ''), [email, setEmail] = useState(member?.email || ''), [grant, setGrant] = useState(member?.grant || PRESETS.view.grant), [kind, setKind] = useState(member ? presetOf(member.grant) : 'view'), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const choose = (k) => { setKind(k); if (PRESETS[k]) setGrant({ ...PRESETS[k].grant, money: grant.money, manage: grant.manage }); }, put = (k, v) => setGrant((g) => ({ ...g, [k]: v }));
+  const save = async () => { if (!name.trim()) { setError('Type their name.'); return; } if (!isEmail(email.trim())) { setError('Type their full email address.'); return; } setBusy(true); setError(''); try { onDone(await api('access', { action: 'save', isNew: !member, email: email.trim(), name: name.trim(), grant }), member ? 'Saved. It applies right away.' : `${name.trim()} is added. They can sign in now.`); } catch (e) { setError(e.message); setBusy(false); } };
+  return html`<${Dialog} title=${member ? `Edit ${member.name || member.email}` : 'Add Member'} onClose=${onClose} actions=${html`${member && html`<${Btn} kind="danger" icon="trash" onClick=${onRemove}>Remove<//>`}<span class="grow"></span><${Btn} onClick=${onClose}>Cancel<//><${Btn} kind="indigo" disabled=${busy} onClick=${save}>${member ? 'Save' : 'Add Member'}<//>`}>
+    <div class="form"><label><span class="lbl">Name *</span><input value=${name} onInput=${(e) => setName(e.target.value)} /></label><label><span class="lbl">Email *</span><input type="email" value=${email} disabled=${Boolean(member)} placeholder=${`name@${domains[0]}`} onInput=${(e) => setEmail(e.target.value)} />${!member && html`<small>The Google address they sign in with: ${domains.map((d) => `@${d}`).join(' or ')}.</small>`}</label></div>
+    <h3>What They Can Do</h3><${Tabs} label="Access" value=${kind} onChange=${choose} options=${[...Object.entries(PRESETS).map(([k, p]) => [k, p.label]), ['custom', 'Choose Per Page']]} /><${Note}>${PRESETS[kind]?.help || 'Set each page on its own.'}<//>
+    ${kind === 'custom' && html`<div class="perpage">${Object.entries(PAGES).map(([k, p]) => html`<div key=${k}><span>${p.label}${p.money && !grant.money && html`<small>Hidden without costs and profit</small>`}</span><${Tabs} label=${p.label} value=${grant[k]} onChange=${(v) => put(k, v)} options=${p.levels.map((l) => [l, LEVEL[l]])} /></div>`)}</div>`}
+    <${Switch} k="money" on=${grant.money} set=${(v) => put('money', v)} /><${Switch} k="manage" on=${grant.manage} set=${(v) => put('manage', v)} />${error && html`<p class="g-error">${error}</p>`}<//>`;
+}
+export function Team() {
+  const s = useStore(), [data, setData] = useState(null), [win, setWin] = useState(null), [error, setError] = useState('');
+  useEffect(() => { api('access', { action: 'get' }, true).then(setData, (e) => setError(e.message)); }, []);
+  if (!data) return html`<${Title} a="Team" b="Members" />${error ? html`<${Box} kind="bad">${error}<//>` : html`<${Empty}>Loading…<//>`}`;
+  const done = (d, text) => { setData(d); setWin(null); toast(text); }, about = (g) => ({ view: 'View Only', edit: 'Can Edit' }[presetOf(g)] || Object.entries(PAGES).filter(([k]) => g[k] !== 'none').map(([k, p]) => `${p.label}: ${LEVEL[g[k]]}`).join(' · ') || 'No pages');
+  const remove = async (m) => { if (!await ask({ title: `Remove ${m.name || m.email}?`, text: 'They lose access right away. What they entered stays.', ok: 'Remove', danger: true })) return; try { done(await api('access', { action: 'remove', email: m.email }), `${m.name || m.email} is removed`); } catch (e) { toast(e.message, { ms: 7000 }); } };
+  const members = data.members.filter((m) => !m.owner);
+  return html`<${Title} a="Team" b="Members" /><${Note}>Only the people here can sign in. Add someone, choose what they can do, and send them the link to this page.<//>
+    <div class="actions"><${Btn} kind="primary" icon="plus" onClick=${() => setWin({ k: 'add' })}>Add Member<//></div>
+    <${Table} cls="team" cols=${['Name', 'Email', 'Access', 'Costs And Profit', 'Manages Team', '']} rows=${[...data.owners.map((e) => ({ key: e, cells: [e === s.me.email ? s.me.name : 'Owner', e, html`<${Pill} kind="good">Owner<//>`, 'Yes', 'Yes', html`<small>Always has full access</small>`] })), ...members.map((m) => ({ key: m.email, cells: [m.name || '—', m.email, html`<${Pill} kind=${presetOf(m.grant) === 'edit' ? 'good' : ''}>${about(m.grant)}<//>`, m.grant.money ? 'Yes' : 'No', m.grant.manage ? 'Yes' : 'No', html`<span class="fix"><${Btn} icon="edit" onClick=${() => setWin({ k: 'edit', m })}>Edit<//><${Btn} kind="danger" icon="trash" title=${`Remove ${m.name || m.email}`} onClick=${() => remove(m)} /></span>`] }))]} />
+    ${!members.length && html`<${Note}>No members yet. Only the owner can sign in.<//>`}${win && html`<${MemberDialog} key=${win.m?.email || 'new'} member=${win.m} domains=${data.domains} onClose=${() => setWin(null)} onDone=${done} onRemove=${() => { setWin(null); remove(win.m); }} />`}`;
+}
+
+const WORD = { add: 'Added', edit: 'Changed', delete: 'Deleted', restore: 'Put Back', upload: 'Uploaded', undo_upload: 'Upload Undone', clear: 'Cleared', save: 'Saved' }, AREA = { projections: 'Projections', settings: 'Settings', access: 'Team Members' };
+function Changes({ e }) {
+  const T = TABLES[e.tab], items = JSON.parse(e.items || '[]'), show = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? (Array.isArray(v) ? v.join(', ') : 'changed') : String(v));
+  if (e.what) return e.what; if (e.tab === 'access') return 'Access changed'; if (!T) return html`${items.map((i) => html`<div key=${i.id}>${i.id.replace(/_/g, ' ')}: ${show(i.before)} → <b>${show(i.after)}</b></div>`)}`;
+  const f1 = (f, v) => (v == null || v === '' ? '—' : f.type === 'date' ? day(v) : f.type === 'money' ? cents(v) : v), name = (r) => T.fields.filter((f) => r[f.key] != null && r[f.key] !== '').slice(0, 5).map((f) => f1(f, r[f.key])).join(' · ');
+  return html`${items.slice(0, 6).map((i) => html`<div key=${i.id}>${i.before && i.after ? html`${name(i.before)}<br />${T.fields.filter((f) => (i.before[f.key] ?? '') !== (i.after[f.key] ?? '')).map((f) => html`<span key=${f.key}>${f.label}: ${f1(f, i.before[f.key])} → <b>${f1(f, i.after[f.key])}</b> </span>`)}` : name(i.before || i.after)}</div>`)}${e.count > Math.min(6, items.length) ? html`<small>${plural(e.count, 'row')} in all</small>` : ''}`;
+}
+export function History() {
+  const s = useStore(), [list, set] = useState(null), [n, setN] = useState(100), load = () => fetchDocs('audit', 'at', n).then(set, () => set([])); useEffect(() => { load(); }, [n, s.lastSaved]);
+  // one upload is saved in several parts: show it as one line
+  const rows = []; for (const e of list || []) { const same = e.batch && rows.find((r) => r.batch === e.batch && r.action === e.action && r.tab === e.tab); if (same) same.count += e.count; else rows.push({ ...e }); }
+  const undone = new Set(rows.filter((r) => r.action === 'undo_upload').map((r) => r.tab + r.batch));
+  const undo = async (e) => { if (!await ask({ title: 'Undo This Upload?', text: `The ${plural(e.count, 'row')} it added to ${TABLES[e.tab].label} will be taken out, except any that were changed since.`, ok: 'Undo Upload', danger: true })) return; try { const r = await api('rows', { tab: e.tab, action: 'undo_upload', batch: e.batch }); toast(`${plural(r.deleted, 'row')} taken out${r.kept ? `, ${r.kept} kept` : ''}`); } catch (x) { toast(x.message); } };
+  return html`<${Title} a="Change" b="History" /><${Head} title="Every Change" note="Who changed what, and when. Newest first." />${!list ? html`<${Empty}>Loading…<//>` : !rows.length ? html`<${Empty}>No changes yet.<//>` : html`<div class="tw"><table class="sheet history"><thead><tr><th class="l">When</th><th class="l">Who</th><th class="l">Where</th><th class="l">What</th></tr></thead><tbody>${rows.map((e) => html`<tr key=${e.id}><td class="l">${stamp(e.at)}</td><td class="l">${e.name || e.by}</td><td class="l">${TABLES[e.tab]?.label || AREA[e.tab] || e.tab}</td><td class="l what"><${Pill} kind=${['delete', 'clear', 'undo_upload'].includes(e.action) ? 'bad' : e.action === 'edit' ? 'warn' : 'good'}>${WORD[e.action] || e.action}<//> ${['upload', 'undo_upload', 'clear'].includes(e.action) ? plural(e.count, 'row') : html`<${Changes} e=${e} />`} ${e.action === 'upload' && !undone.has(e.tab + e.batch) && s.perms[e.tab] === 'edit' && html`<button type="button" class="link" onClick=${() => undo(e)}>Undo Upload</button>`}</td></tr>`)}</tbody></table></div>${list.length >= n && html`<div class="row mid"><${Btn} onClick=${() => setN(n + 200)}>Show More<//></div>`}`}`;
+}

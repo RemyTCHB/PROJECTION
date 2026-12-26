@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanRow, pack, parseDate, parseMoney, shardOf, unpack } from '../engine/rows.js';
+import { checkColors, cleanHex, colorOf, suggested } from '../engine/colors.js';
 import { leadKey } from '../engine/keys.js';
 import { webConfig } from '../api/[op].js';
-import { DEFAULT_ACCESS, NONE, cleanAccess, permsFor } from '../engine/access.js';
+import { FULL, NONE, PRESETS, cleanGrant, membersOf, permsFor, presetOf } from '../engine/access.js';
 
 test('dates people and spreadsheets write', () => {
   for (const [a, b] of [['11/30/2026', '2026-11-30'], ['1/2/26', '2026-01-02'], ['2026-1-5', '2026-01-05'], ['11/30/2026 2:05 PM', '2026-11-30T14:05:00'], ['2026-11-30T00:00:00', '2026-11-30'], [46054, '2026-02-01'], ['46054.5', '2026-02-01T12:00:00'], ['', ''], ['2/30/2026', null], ['soon', null], ['13/1/2026', null]]) assert.equal(parseDate(a), b, String(a));
@@ -16,13 +17,13 @@ test('a cleaned row keeps only known fields and the exact source', () => {
   assert.ok(cleanRow('costs', { date: '3/4/2026', source: 'A' }).errors.cost); assert.deepEqual(cleanRow('costs', { date: '3/4/2026', source: 'A', cost: '0' }).errors, {});
   assert.ok(cleanRow('kpis', { kpi: 'Lead' }).errors.created); assert.equal(shardOf('kpis', { created: '2026-03-01', date: '2026-05-01' }), '2026-03');
 });
-test('access: person beats role, and no money means no cost pages', () => {
-  const c = cleanAccess({ roles: { ...DEFAULT_ACCESS.roles, lead: { ...NONE, projections: 'view', revenues: 'edit', quality: 'view' } }, people: { 'A@x.com': { revenues: 'none', money: true } } });
-  const role = permsFor(c, { email: 'b@x.com', role: 'lead' }), own = permsFor(c, { email: 'a@x.com', role: 'lead' });
-  assert.deepEqual([role.projections, role.revenues, role.reads.costs], ['none', 'edit', false]); assert.deepEqual([own.projections, own.revenues, own.reads.costs], ['view', 'none', true]);
-  assert.equal(permsFor(c, { email: 'o@x.com', owner: true }).manage, true); assert.throws(() => cleanAccess({ roles: { lead: { costs: 'all' } } }));
-  assert.ok(!('kpis' in cleanAccess({ roles: { lead: { kpis: 'edit' } } }).roles.lead)); assert.equal(role.reads.kpis, false);
+test('access: what each choice gives, and no money means no cost pages', () => {
+  const people = { 'v@x.com': { name: 'V', ...PRESETS.view.grant }, 'e@x.com': { name: 'E', ...PRESETS.edit.grant }, 'n@x.com': { name: 'N', ...PRESETS.edit.grant, money: false }, 'old@x.com': { ...FULL, pta: 'view', odd: 1 } }, of = (email) => permsFor({ people }, { email });
+  assert.deepEqual([of('v@x.com').costs, of('v@x.com').settings, of('v@x.com').manage], ['view', 'none', false]); assert.deepEqual([of('e@x.com').projections, of('e@x.com').manage], ['edit', false]); assert.deepEqual([of('n@x.com').projections, of('n@x.com').revenues, of('n@x.com').reads.costs], ['none', 'edit', false]);
+  assert.equal(of('stranger@x.com').any, false); assert.equal(permsFor(null, { email: 'o@x.com', owner: true }).manage, true); assert.deepEqual(membersOf({ people }).map((m) => presetOf(m.grant)).sort(), ['edit', 'edit', 'edit', 'view']); assert.equal(presetOf({ ...NONE, revenues: 'edit' }), 'custom');
+  assert.throws(() => cleanGrant({ costs: 'all' })); assert.ok(!('kpis' in cleanGrant({ kpis: 'edit' }))); assert.equal(of('old@x.com').reads.kpis, false);
 });
+test('colors: suggestions are steady, and a picked one wins', () => { assert.equal(suggested('source', 'Brand New'), suggested('source', 'Brand New')); assert.equal(colorOf({ colors: {} }, 'exit', 'Wholesale'), '#109648'); assert.equal(colorOf({ colors: { 'exit|Wholesale': '#112233' } }, 'exit', 'Wholesale'), '#112233'); assert.deepEqual(['#ABC', 'a1b2c3', 'red', ''].map(cleanHex), ['#aabbcc', '#a1b2c3', '', '']); assert.ok(checkColors({ 'source|A': '#112233' }) && !checkColors({ 'source|A': 'x' })); });
 test('Firebase settings are read as Firebase shows them', () => {
   const shown = `// Your web app's Firebase configuration
 const firebaseConfig = {

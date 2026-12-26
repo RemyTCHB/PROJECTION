@@ -1,5 +1,6 @@
 // Made-up company data in the emulators, for screenshots and page tests. Never touches a real project.
 import { db } from '../api/_lib/base.js';
+import { FULL } from '../engine/access.js';
 import { cleanRow, pack, shardOf } from '../engine/rows.js';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Emulators only.');
@@ -26,7 +27,7 @@ export async function demo(today = new Date().toISOString().slice(0, 10)) {
   for (const [tab, list] of Object.entries(rows)) for (const r of list) { const { row, errors } = cleanRow(tab, r); if (Object.keys(errors).length) throw new Error(JSON.stringify(errors)); const s = shardOf(tab, row); (docs[`${tab}/${s}`] ||= {})[`${s}~${(id += 1).toString(36).padStart(12, '0')}`] = pack({ ...row, v: 1, byName: 'Demo Owner', at: Date.now() }); }
   await Promise.all(Object.entries(docs).map(([p, r]) => db().doc(p).set({ rows: r })));
   await db().doc('settings/app').set({ active_sources: SOURCES, start_date: `${y}-01-01` });
-  await db().doc('meta/team').set({ at: Date.now() + 1e10, people: [['Demo Owner', 'owner', 'manager', ''], ['Morgan Lee', 'morgan', 'manager', ''], ['Alex Stone', 'alex', 'lead', 'ACQ'], ['Taylor Reed', 'taylor', 'member', 'FUS']].map(([name, e, role, dept]) => ({ name, email: `${e}@totalchb.com`, role, dept, photo: '' })) });
+  await db().doc('meta/access').set({ people: { 'morgan@totalchb.com': { name: 'Morgan Lee', ...FULL } } });
   return Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, v.length]));
 }
 if (process.argv[1]?.endsWith('demo.js')) { const { start } = await import('./dev.js'); console.log(await demo()); await start(); console.log('ready http://localhost:4173'); }

@@ -5,7 +5,7 @@ import { qualityChecks } from '../engine/quality.js';
 import { TABLES, parseDate, parseMoney } from '../engine/rows.js';
 import { useMemo, useState } from '../vendor/ui.js';
 import { api, dataset, saveRows, store, useStore } from './data.js';
-import { Btn, DateField, Empty, Head, Note, Pick, Pill, Table, Tabs, Tiles, Title, ask, html, toast } from './ui.js';
+import { Btn, Chip, DateField, Empty, Head, Note, Pick, Pill, Table, Tabs, Tiles, Title, ask, html, toast } from './ui.js';
 import { day, money, num, plural } from './format.js';
 
 /** Send a fix, and remember how to take it back. Returns the undo. */
@@ -40,8 +40,8 @@ export function Quality() {
     for (const r of ds.revenues) for (const k of cols) if (r[k]) { if (!people.has(r[k])) people.set(r[k], {}); people.get(r[k])[k] = (people.get(r[k])[k] || 0) + 1; }
     return {
       months: [['Month', ...(costsSeen ? ['Cost Lines', 'Costs'] : []), 'Deals', 'Revenue'], monthRange(monthOf(ds.start), monthOf(ds.today)).map((m) => [monthLabel(m), ...(costsSeen ? [num(at(C, m).length), money(sum(at(C, m), (r) => r.cost))] : []), num(at(R, m).length), money(sum(at(R, m), (r) => r.revenue))])],
-      sources: [['Source', ...(costsSeen ? ['Costs'] : []), 'Deals', 'Revenue'], names.map((n) => [n || '(blank)', ...(costsSeen ? [sc.has(n) ? money(sum(sc.get(n), (r) => r.cost)) : '—'] : []), num(at(sr, n).length), money(sum(at(sr, n), (r) => r.revenue))])],
-      exits: [['Exit Strategy', 'Deals', 'Revenue'], [...groupBy(ds.revenues, (r) => r.exit || '(blank)')].map(([k, g]) => [k, num(g.length), money(sum(g, (r) => r.revenue))])],
+      sources: [['Source', ...(costsSeen ? ['Costs'] : []), 'Deals', 'Revenue'], names.map((n) => [html`<${Chip} name=${n || '(blank)'} />`, ...(costsSeen ? [sc.has(n) ? money(sum(sc.get(n), (r) => r.cost)) : '—'] : []), num(at(sr, n).length), money(sum(at(sr, n), (r) => r.revenue))])],
+      exits: [['Exit Strategy', 'Deals', 'Revenue'], [...groupBy(ds.revenues, (r) => r.exit || '(blank)')].map(([k, g]) => [html`<${Chip} kind="exit" name=${k} />`, num(g.length), money(sum(g, (r) => r.revenue))])],
       people: [['Name', 'ACQ', 'FUS', 'AGENT', 'DISPO', 'DISPO LM'], [...people].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([n, c]) => [n, ...cols.map((k) => (c[k] ? num(c[k]) : '—'))])],
     };
   }, [ds, costsSeen]);
