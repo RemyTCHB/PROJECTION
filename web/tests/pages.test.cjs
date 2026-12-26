@@ -58,10 +58,10 @@ test('reorder by dragging', async () => {
   await owner.mouse.move(a.x + 8, a.y + 8); await owner.mouse.down(); await owner.mouse.move(a.x + 8, b.y + 20, { steps: 6 }); await owner.mouse.up(); assert.equal(await items.nth(2).locator('.t').textContent(), first); await owner.click('dialog >> text=Done'); await owner.click('button:has-text("Discard")');
 });
 test('upload: names and phones are ignored, repeats skipped, and it can be undone', async () => {
-  await go(owner, 'kpis'); const csv = 'Date,Date Created,Full Name,Phone,KPI,Source,Property Address,GHL Link\n,12/1/2026,"Doe, Jane",555-0100,Lead,Website SEO,"1 A St, City",https://x/contacts/detail/abc\n,12/2/2026,Sam,555,Lead,Website SEO,2 A St,\n,bad,Sam,5,Lead,Website SEO,3 A St,\n';
+  await go(owner, 'revenues'); const csv = 'Date Closed,Full Name,Phone,Source,Address,Revenue,Exit Strategy\n2/1/2026,"Doe, Jane",555-0100,Website SEO,"1 A St, City","$1,200",Wholesale\n2/2/2026,Sam,555,Website SEO,2 A St,900,Novation\nbad,Sam,5,Website SEO,3 A St,1,Wholesale\n';
   const paste = async () => { await owner.click('button:has-text("Upload")'); await owner.locator('dialog textarea').waitFor(); await owner.evaluate((t) => { const dt = new DataTransfer(); dt.setData('text/plain', t); document.querySelector('dialog textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, csv); };
   let sent = ''; owner.on('request', (r) => { if (r.url().endsWith('/api/rows')) sent += r.postData(); });
-  await paste(); await owner.waitForSelector('text=Ignored columns: Full Name, Phone'); await owner.waitForSelector('text=Row 4: Date Created'); await owner.click('text=Add 2 Rows'); await toast(owner, '2 rows added'); assert.ok(!/Doe|555|contacts/.test(sent)); assert.match(sent, /"lk":"[0-9a-f]{16}"/);
+  await paste(); await owner.waitForSelector('text=Ignored columns: Full Name, Phone'); await owner.waitForSelector('text=Row 4: Date Closed'); await owner.click('text=Add 2 Rows'); await toast(owner, '2 rows added'); assert.ok(!/Doe|555/.test(sent));
   await paste(); await owner.waitForSelector('text=Skip 2 rows'); assert.ok(await owner.locator('dialog >> text=Add 0 Rows').isDisabled()); await owner.locator('dialog .dlg-top button').click();
   await go(owner, 'history'); await owner.locator('text=Undo Upload').first().click(); await owner.locator('dialog, .g-window').getByText('Undo Upload', { exact: true }).click(); await toast(owner, '2 rows taken out');
 });
@@ -70,14 +70,14 @@ test('post a month', async () => {
 });
 test('the access panel: a Team Leader gets just what they are given, live', async () => {
   const alex = await open('alex', 'Alex Stone'); await alex.waitForSelector("text=doesn't have access");
-  await go(owner, 'access'); await owner.getByLabel('lead revenues').selectOption('edit'); await owner.getByLabel('lead funnel').selectOption('view'); await owner.click('text=Save Access'); await toast(owner, 'Access saved');
-  await alex.waitForSelector('header nav a'); assert.deepEqual(await alex.locator('header nav a').allTextContents(), ['Revenues', 'Funnel']);
-  await go(alex, 'funnel'); await alex.waitForSelector('text=All Stages'); assert.ok(!/Cost Vs Profit|Cost \/ Stage|Profit \/ Stage/.test(await alex.textContent('main')));
-  await owner.getByLabel('lead revenues').selectOption('none'); await owner.getByLabel('lead funnel').selectOption('none'); await owner.click('text=Save Access'); await alex.waitForSelector("text=doesn't have access"); await alex.context().close();
+  await go(owner, 'access'); await owner.getByLabel('lead revenues').selectOption('edit'); await owner.getByLabel('lead quality').selectOption('view'); await owner.click('text=Save Access'); await toast(owner, 'Access saved');
+  await alex.waitForSelector('header nav a'); assert.deepEqual(await alex.locator('header nav a').allTextContents(), ['Revenues', 'Data Quality']);
+  await go(alex, 'quality'); await alex.waitForSelector('text=Things To Check'); assert.ok(!/Cost|KPI|Lead/.test(await alex.textContent('main')));
+  await owner.getByLabel('lead revenues').selectOption('none'); await owner.getByLabel('lead quality').selectOption('none'); await owner.click('text=Save Access'); await alex.waitForSelector("text=doesn't have access"); await alex.context().close();
 });
 test('someone outside the Hub gets the same access as managers in one click', async () => {
   await go(owner, 'access'); await owner.getByPlaceholder('Add a person').fill('new.boss@totalchb.com'); await owner.click('text=Add Person'); await owner.click('text=Same As Managers'); await owner.click('text=Save Access'); await toast(owner, 'Access saved');
-  const boss = await open('new.boss', 'New Boss'); await boss.waitForSelector('header nav a'); assert.equal(await boss.locator('header nav a').count(), 8); await boss.click('[aria-label="Your menu"]'); await boss.waitForSelector('text=Access Panel');
+  const boss = await open('new.boss', 'New Boss'); await boss.waitForSelector('header nav a'); assert.equal(await boss.locator('header nav a').count(), 5); await boss.click('[aria-label="Your menu"]'); await boss.waitForSelector('text=Access Panel');
   if (process.env.SHOT) { await owner.waitForTimeout(300); await owner.screenshot({ path: process.env.SHOT }); } await boss.context().close();
 });
 test('no errors in any browser', () => assert.deepEqual(errors, []));

@@ -2,7 +2,7 @@ import { html, render, useEffect, useRef, useState } from '../vendor/ui.js';
 import { boot, dataReady, now, signIn, signOut, useStore } from './data.js';
 import { Btn, Dialog, Icon, ask } from './ui.js';
 import { clock, stamp } from './format.js';
-import { ROLES } from '../engine/access.js';
+import { ARCHIVED, ROLES } from '../engine/access.js';
 import { Projections, hasUnsaved } from './projections.js';
 import { RowsPage } from './tables.js';
 import { Pta } from './pta.js';
@@ -12,7 +12,8 @@ import { Settings } from './settings.js';
 import { Access, History } from './access.js';
 import { Help } from './help.js';
 
-const PAGES = [['projections', 'Projections', Projections], ['costs', 'Costs', RowsPage], ['revenues', 'Revenues', RowsPage], ['kpis', 'KPIs', RowsPage], ['pta', 'PTA', Pta], ['funnel', 'Funnel', Funnel], ['backtest', 'Backtest', Backtest], ['quality', 'Data Quality', Quality]];
+const TABS = [['projections', 'Projections', Projections], ['costs', 'Costs', RowsPage], ['revenues', 'Revenues', RowsPage], ['kpis', 'KPIs', RowsPage], ['pta', 'PTA', Pta], ['funnel', 'Funnel', Funnel], ['backtest', 'Backtest', Backtest], ['quality', 'Data Quality', Quality]];
+const PAGES = TABS.filter(([k]) => !ARCHIVED.includes(k));
 const EXTRA = { settings: Settings, access: Access, history: History };
 const allowed = (perms, k) => (k === 'access' || k === 'history' ? perms.manage : perms[k] && perms[k] !== 'none');
 const go = (k) => { location.hash = k; };

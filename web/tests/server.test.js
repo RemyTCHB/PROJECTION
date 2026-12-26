@@ -59,25 +59,25 @@ test('two people editing the same row at once: one wins, one is told', async () 
   const s = (await Promise.all([1, 2].map((n) => call([MGR, OWNER][n - 1], 'rows', { tab: 'costs', action: 'save', rows: [{ ...r, cost: n }] })))).map((x) => x.status).sort();
   assert.deepEqual(s, [200, 409]);
 });
-test('uploads: GHL links become a one-way key; undo keeps rows edited since', async () => {
-  const k = { created: '2026-05-01 10:30', kpi: 'lead', source: 'PPC A', address: '9 Oak Street', link: 'https://app.gohighlevel.com/v2/location/L/contacts/detail/AbC123', full_name: 'Never Kept', phone: '555' };
-  const u = await call(MGR, 'rows', { tab: 'kpis', action: 'save', batch: 'batch00001', rows: [k, { ...k, kpi: 'Offer Made', date: '5/9/2026' }] }); assert.equal(u.rows.length, 2);
-  const text = JSON.stringify((await db().collection('kpis').get()).docs.map((d) => d.data())); assert.ok(!/AbC123|Never|555/.test(text)); assert.match(u.rows[0].lk, /^[0-9a-f]{16}$/);
-  assert.equal(u.rows[0].kpi, 'Lead'); assert.equal(u.rows[0].created, '2026-05-01T10:30:00');
-  await call(MGR, 'rows', { tab: 'kpis', action: 'save', rows: [{ ...u.rows[0], quality: 'Qualified' }] });
-  const un = await call(MGR, 'rows', { tab: 'kpis', action: 'undo_upload', batch: 'batch00001' }); assert.deepEqual([un.deleted, un.kept], [1, 1]);
+test('uploads: undo keeps rows edited since; put-away pages are closed', async () => {
+  const up = { ...deal, date: '2026-05-09', address: '9 Oak Street', phone: '555-0100' };
+  const u = await call(MGR, 'rows', { tab: 'revenues', action: 'save', batch: 'batch00001', rows: [up, { ...up, exit: 'Novation' }] }); assert.equal(u.rows.length, 2); assert.ok(!('phone' in u.rows[0]));
+  await call(MGR, 'rows', { tab: 'revenues', action: 'save', rows: [{ ...u.rows[0], revenue: 5 }] });
+  const un = await call(MGR, 'rows', { tab: 'revenues', action: 'undo_upload', batch: 'batch00001' }); assert.deepEqual([un.deleted, un.kept], [1, 1]);
+  await db().doc('kpis/2026-05').set({ rows: {} }); assert.equal(await read(OWNER, 'kpis/2026-05'), 403); assert.equal((await call(OWNER, 'rows', { tab: 'kpis', action: 'save', rows: [{ kpi: 'Lead', created: '2026-05-01' }] })).status, 403);
 });
-test('a full month continues in a second document', async () => {
-  const many = Array.from({ length: 500 }, (_, i) => ({ created: '2026-06-02', kpi: 'Lead', source: 'S', address: `${i} Elm St` }));
-  for (let i = 0; i < 5; i += 1) assert.equal((await call(MGR, 'rows', { tab: 'kpis', action: 'save', batch: 'batch00002', rows: many })).status, 200);
-  const ids = (await db().collection('kpis').get()).docs.map((d) => d.id).filter((x) => x.startsWith('2026-06')); assert.deepEqual(ids.sort(), ['2026-06', '2026-06.2']);
+test('a full document continues in a second one', async () => {
+  const many = Array.from({ length: 500 }, (_, i) => ({ ...deal, date: '2027-06-02', address: `${i} Elm St` }));
+  for (let i = 0; i < 5; i += 1) assert.equal((await call(MGR, 'rows', { tab: 'revenues', action: 'save', batch: 'batch00002', rows: many })).status, 200);
+  const ids = (await db().collection('revenues').get()).docs.map((d) => d.id).filter((x) => x.startsWith('2027')); assert.deepEqual(ids.sort(), ['2027', '2027.2']);
+  await call(MGR, 'rows', { tab: 'revenues', action: 'undo_upload', batch: 'batch00002' });
 });
 test('the access panel: per role and per person, enforced by the server and the database at once', async () => {
   assert.equal((await call(LEAD, 'access', { action: 'get' })).status, 403);
   const all = (await call(MGR, 'access', { action: 'get' })).config;
-  const roles = { ...all.roles, lead: { ...NONE, revenues: 'edit', kpis: 'edit', projections: 'edit' } };
+  const roles = { ...all.roles, lead: { ...NONE, revenues: 'edit', projections: 'edit' } };
   await call(MEMBER, 'session'); await call(LEAD, 'session');
-  assert.equal((await call(MGR, 'access', { action: 'save', config: { roles, people: { [MEMBER]: { pta: 'view' } } } })).status, 200);
+  assert.equal((await call(MGR, 'access', { action: 'save', config: { roles, people: { [MEMBER]: { quality: 'view', kpis: 'edit' } } } })).status, 200);
   assert.equal((await call(LEAD, 'rows', { tab: 'revenues', action: 'save', rows: [deal] })).status, 200);
   assert.equal((await call(LEAD, 'rows', { tab: 'costs', action: 'save', rows: [cost] })).status, 403);
   assert.equal((await call(LEAD, 'session')).perms.projections, 'none');  // needs See Costs And Profit
@@ -107,6 +107,6 @@ test('settings are checked', async () => {
 });
 test('clearing a table keeps a copy', async () => {
   assert.equal((await call(LEAD, 'rows', { tab: 'revenues', action: 'clear' })).status, 403);
-  const c = await call(MGR, 'rows', { tab: 'revenues', action: 'clear' }); assert.equal(c.deleted, 1);
-  assert.equal((await db().collection('trash').get()).size, 1); assert.equal((await db().collection('revenues').get()).size, 0);
+  const c = await call(MGR, 'rows', { tab: 'revenues', action: 'clear' }); assert.ok(c.deleted >= 1);
+  assert.ok((await db().collection('trash').get()).size >= 1); assert.equal((await db().collection('revenues').get()).size, 0);
 });

@@ -52,7 +52,8 @@ export function validate(ds, st) {
   const same = [...groupBy(revs.filter((r) => r.addr_key), (r) => r.addr_key).values()].filter((g) => g.length > 1);
   if (same.length) add('info', 'Revenues', 'duplicate_addresses', 'The same address appears more than once', same.length, same.map((g) => `${g[0].address}: ${g.map((r) => `${day(r.date)} ${r.exit} ${money(r.revenue)}`).join('; ')}`), 'Each row counts as a deal and revenue is added up. Check for staged payouts.');
   const leadSources = new Set([...kpis.filter((k) => k.kpi === LEAD), ...leads].map((r) => r.source));
-  const noLeads = uniq(revs.map((r) => r.source)).filter((s) => s.trim() && !leadSources.has(s)).sort();
+  const hasKpis = kpis.length > 0 || leads.length > 0;  // KPIs may be put away: then nothing here asks for them
+  const noLeads = !hasKpis ? [] : uniq(revs.map((r) => r.source)).filter((s) => s.trim() && !leadSources.has(s)).sort();
   if (noLeads.length) add('warning', 'Revenues', 'deals_without_leads', 'Deals from sources with no Lead KPIs since the start date', noLeads.length, noLeads, "Leads per deal and cost per lead can't be worked out for these.");
 
   const b = ds.blank;
@@ -75,7 +76,7 @@ export function validate(ds, st) {
   const stray = [...groupBy(costs.filter((c) => recent.has(c.month) && !non.has(c.source) && !active.includes(c.source)), (c) => c.source)]
     .map(([s, g]) => [s, sum(g, (r) => r.cost)]).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
   if (active.length && stray.length) add('warning', 'Costs', 'spend_not_active', "Recent marketing spend on sources that aren't on the active list", stray.length, stray.map(([s, v]) => `${s}: ${money(v)}`), 'Shown as Other Marketing and not projected. Add them to the active list in Settings, or rename them.');
-  const quiet = uniq(costs.map((c) => c.source)).filter((s) => !non.has(s) && !leadSources.has(s)).sort();
+  const quiet = !hasKpis ? [] : uniq(costs.map((c) => c.source)).filter((s) => !non.has(s) && !leadSources.has(s)).sort();
   if (quiet.length) add('info', 'Costs', 'spend_without_leads', 'Marketing names with no Lead KPIs since the start date', quiet.length, quiet, "Cost per lead can't be worked out for these.");
   return out.sort((x, y) => RANK[x.severity] - RANK[y.severity] || (x.tab < y.tab ? -1 : x.tab > y.tab ? 1 : 0) || (x.code < y.code ? -1 : 1));
 }

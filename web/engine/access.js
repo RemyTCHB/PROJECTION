@@ -1,7 +1,10 @@
 // Who can do what. The access panel saves {roles: {manager: {...}, ...}, people: {email: {...}}}; the server works out
 // each person's permissions from it and their role in the Team Hub. A person's own setting wins over their role's.
 export const ROLES = { manager: 'Managers', admin: 'Admins', lead: 'Team Leaders', member: 'Members' };
-export const PAGES = {
+// Pages put away by the owner (2026-12-26): nobody can open them and their data isn't sent, but it stays in the database.
+// To bring one back, take its key out of ARCHIVED.
+export const ARCHIVED = ['kpis', 'pta', 'funnel'];
+const ALL_PAGES = {
   projections: { label: 'Projections', levels: ['none', 'view', 'edit'], money: true },
   costs: { label: 'Costs', levels: ['none', 'view', 'edit'], money: true },
   revenues: { label: 'Revenues', levels: ['none', 'view', 'edit'] },
@@ -12,6 +15,7 @@ export const PAGES = {
   quality: { label: 'Data Quality', levels: ['none', 'view'] },
   settings: { label: 'Settings', levels: ['none', 'view', 'edit'] },
 };
+export const PAGES = Object.fromEntries(Object.entries(ALL_PAGES).filter(([k]) => !ARCHIVED.includes(k)));
 export const SWITCHES = {
   money: { label: 'See Costs And Profit', help: 'Off hides every cost, profit and ROAS. Projections, Costs and Backtest need it.' },
   manage: { label: 'Manage Access', help: 'Open this panel, load or clear data, and see the Change History.' },
@@ -25,6 +29,7 @@ export const DEFAULT_ACCESS = { roles: { manager: FULL, admin: NONE, lead: NONE,
 export function cleanGrant(g, partial = false) {
   const out = {};
   for (const [k, v] of Object.entries(g || {})) {
+    if (ARCHIVED.includes(k)) continue;  // saved before the page was put away
     if (PAGES[k]) { if (!PAGES[k].levels.includes(v)) throw new Error(`Bad level for ${k}.`); } else if (SWITCHES[k]) { if (typeof v !== 'boolean') throw new Error(`Bad value for ${k}.`); } else throw new Error(`Unknown permission ${k}.`);
     out[k] = v;
   }
@@ -41,12 +46,13 @@ export function cleanAccess(c) {
 /** A person's permissions, plus which data the database lets them read. */
 export function permsFor(config, { email, role = '', owner = false }) {
   const c = config || DEFAULT_ACCESS, p = owner ? { ...FULL } : { ...NONE, ...(c.roles[role] || {}), ...(c.people[email] || {}) };
+  for (const k of ARCHIVED) p[k] = 'none';
   if (!p.money) for (const [k, x] of Object.entries(PAGES)) if (x.money) p[k] = 'none';
   const any = (...ks) => ks.some((k) => p[k] !== 'none');
   p.reads = {
     costs: p.money && any('projections', 'costs', 'funnel', 'backtest', 'quality', 'settings'),
     revenues: any('projections', 'revenues', 'pta', 'funnel', 'backtest', 'quality', 'settings'),
-    kpis: any('projections', 'kpis', 'pta', 'funnel', 'backtest', 'quality', 'settings'),
+    kpis: any('kpis', 'pta', 'funnel'),
     projections: any('projections'),
   };
   p.any = Object.keys(PAGES).some((k) => p[k] !== 'none');

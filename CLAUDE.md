@@ -109,5 +109,7 @@ sync when a rule changes.
   costs. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
 - The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
 - Access is for managers only (owner, 2026-12-26): each is added by email in the Access Panel ("Same As Managers"); the Hub team list is supported but not connected. Setup: `web/SETUP.md`.
+- KPIs, PTA and Funnel are put away (owner, 2026-12-26: they will live in another app): `ARCHIVED` in `web/engine/access.js`. Their code and data
+  stay; nothing in this app may depend on KPIs. The tool is costs, revenues and projections only.
 - Vercel (root directory `web`) and Streamlit both deploy from the default branch, so a push there updates both.
 - The repository is public: no real names, emails, rows or keys in `web/`; tests and screenshots use made-up data.
