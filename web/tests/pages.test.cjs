@@ -137,6 +137,13 @@ test('settings: a color changes everywhere for everyone, and sources move betwee
   await row('Active Sources', 'Direct Mail').getByText('Make Inactive').click(); await row('Inactive Sources', 'Direct Mail').waitFor(); assert.equal(await row('Active Sources', 'Direct Mail').count(), 0); await row('Inactive Sources', 'Direct Mail').getByText('Make Active').click(); await row('Active Sources', 'Direct Mail').waitFor();
   assert.equal(await owner.locator('text=/Load Starting Data|Import Projections|Clear Costs/').count(), 0); const [file] = await Promise.all([owner.waitForEvent('download'), owner.click('text=Download Backup')]); assert.match(file.suggestedFilename(), /^projection-backup-/);
 });
+test('renaming a source changes it on every page, for everyone, even in an unsaved plan', async () => {
+  const OLD = 'Direct Mail', NEW = 'Direct Mail (Sample.com)'; await go(morgan, 'projections'); await morgan.locator('.g-tabs button', { hasText: 'Next' }).click(); await morgan.getByLabel(`One more: ${OLD} deals`).click(); const n = await num(morgan, `${OLD} deals`), money = await profit(morgan);
+  await go(owner, 'settings'); await owner.locator('.sortlist li', { hasText: OLD }).getByText('Rename', { exact: true }).click(); const d = owner.locator('dialog'), i = d.locator('input'); await i.fill('Website SEO'); await i.press('Enter'); await d.locator('.g-error', { hasText: 'already in use' }).waitFor(); await i.fill(NEW); if (process.env.SHOT) await owner.screenshot({ path: `${process.env.SHOT}-rename.png` }); await i.press('Enter'); await toast(owner, `Renamed to ${NEW}`);
+  await morgan.getByLabel(`${NEW} deals`, { exact: true }).waitFor(); assert.equal(await num(morgan, `${NEW} deals`), n); assert.equal(await profit(morgan), money); assert.equal(await morgan.getByLabel(`${OLD} deals`, { exact: true }).count(), 0);
+  await morgan.getByTitle('Undo').click(); assert.equal(await num(morgan, `${NEW} deals`), n - 1); await go(morgan, 'costs'); await morgan.click('text=Open All Months'); const names = await morgan.locator('main tbody .chip').allTextContents(); assert.ok(names.includes(NEW) && !names.includes(OLD));
+  await owner.locator('.g-toast button').click(); await owner.locator('.sortlist li', { hasText: OLD }).filter({ hasNotText: 'Sample.com' }).waitFor();
+});
 test('the same person in two windows: they stay quiet instead of setting each other off', async () => {
   const two = await open('owner', 'Demo Owner'); await two.waitForSelector('header nav a'); await two.waitForTimeout(700); let n = 0; for (const p of [owner, two]) p.on('request', (r) => { if (r.url().endsWith('/api/session')) n += 1; }); await two.waitForTimeout(1500); await two.context().close(); assert.ok(n <= 1, `${n} check-ins`);
 });

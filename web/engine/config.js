@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   cohort_immature_months: 2,
   inactive_sources: [],  // named as inactive in Settings; any other source that isn't active counts as inactive too
   colors: {},  // picked in Settings; the rest use the suggestions in colors.js
+  renames: [],  // [{from, to}] in order, so unsaved plans kept in someone's browser follow too (engine/rename.js)
   quality_done: [],  // Data Quality checks someone said are right
 };
 

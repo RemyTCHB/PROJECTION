@@ -101,6 +101,20 @@ test('projections: versions, conflicts, import', async () => {
   const plan = { v: 2, quarter_id: '2027-Q1', base: { from: '2026-10', to: '2026-11' }, target: { kind: 'profit', value: 5 }, sources: [{ source: 'A', kind: 'marketing', cpd: 10, deals: [1, 0, 0], spend: [10, 0, 0], exits: [{ exit: 'Wholesale', deals: 1, avg: 5 }], locked: false }], non: [], fixed: [] };
   assert.equal((await call(MGR, 'projection', { action: 'save', payload: plan, base: 0 })).version, 1); assert.equal((await call(MGR, 'projection', { action: 'save', payload: { ...plan, sources: [{ ...plan.sources[0], deals: [1.5, 0, 0] }] }, base: 1 })).status, 400);
 });
+test('a rename reaches every row, setting and saved plan; a name in use is refused; it can be taken back', async () => {
+  const go = (who, from, to) => call(who, 'rename', { from, to }), A = 'SEO X (A.CO)', B = 'SEO X (A.COM)', all = async (t) => (await db().collection(t).get()).docs.flatMap((d) => Object.values(d.data().rows).map((x) => JSON.parse(x)));
+  await call(MGR, 'rows', { tab: 'costs', action: 'save', rows: [{ ...cost, source: A }, { ...cost, source: 'Kept' }] }); await call(MGR, 'rows', { tab: 'revenues', action: 'save', rows: [{ ...deal, source: A }] });
+  await call(MGR, 'settings', { changes: { active_sources: [A, 'PPC A'], payroll: [], quality_done: [`active_not_found|${A}`, 'zero_revenue|x'] } });
+  const src = { source: A, kind: 'marketing', cpd: 10, deals: [1, 0, 0], spend: [10, 0, 0], exits: [{ exit: 'Wholesale', deals: 1, avg: 5 }], locked: false }, plan = { v: 2, quarter_id: '2028-Q1', base: { from: null, to: null }, target: { kind: 'profit', value: 5 }, sources: [src], non: [], fixed: [`spend|${A}`] };
+  await call(MGR, 'projection', { action: 'save', payload: plan, base: 0 }); await call(MGR, 'projection', { action: 'save', payload: plan, base: 1 });
+  const old = { ...newProjection('2028-Q2', DEFAULT_SETTINGS), marketing: [{ source: A, p_cost: 5 }], drivers: { [A]: { kind: 'spend', value: 5, typed: true } } }; await call(MGR, 'projection', { action: 'save', payload: old, base: 0 });
+  assert.equal((await go(MEMBER, A, B)).status, 403); assert.equal((await go(MGR, A, 'Kept')).status, 409); for (const x of ['', A, 'Follow Up', 'a|b']) assert.equal((await go(MGR, A, x)).status, 400); assert.equal((await go(MGR, 'Nobody', B)).status, 404);
+  const before = (await all('costs')).length, r = await go(MGR, A, ` ${B} `); assert.deepEqual([r.status, r.costs, r.revenues, r.plans], [200, 1, 1, 3]);
+  const text = async () => JSON.stringify([await all('costs'), await all('revenues'), (await db().collection('projections').get()).docs.map((d) => d.data()), (await db().doc('projections/2028-Q1').collection('versions').get()).docs.map((d) => d.data())]); let t = await text(); assert.ok(!t.includes(A) && t.includes(B)); assert.equal((await all('costs')).length, before);
+  const st = (await db().doc('settings/app').get()).data(); assert.deepEqual(st.active_sources, [B, 'PPC A']); assert.deepEqual(st.quality_done, [`active_not_found|${B}`, 'zero_revenue|x']); assert.match(st.colors[`source|${B}`], /^#/); assert.equal((await db().doc('projections/2028-Q1').get()).data().version, 2);
+  const q2 = JSON.parse((await db().doc('projections/2028-Q2').get()).data().payload); assert.deepEqual([q2.marketing[0].source, Object.keys(q2.drivers)], [B, [B]]);
+  assert.equal((await go(MGR, B, A)).status, 200); t = await text(); assert.ok(t.includes(A) && !t.includes(B));
+});
 test('settings are checked', async () => {
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 2, active_sources: ['PPC A'] } })).status, 200);
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 'big' } })).status, 400); assert.equal((await call(MGR, 'settings', { changes: { other: 1 } })).status, 400);

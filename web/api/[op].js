@@ -1,10 +1,10 @@
 // Every endpoint of the app in one Vercel function (the plan allows 12): /api/config, session, rows, projection,
-// settings, access. The page sends its Firebase sign-in; who may do what is worked out here on every request.
+// settings, access, rename. The page sends its Firebase sign-in; who may do what is worked out here on every request.
 import { Refuse, refuse, signedIn } from './_lib/base.js';
 import { rows } from './_lib/rows.js';
-import { access, projection, session, settings } from './_lib/saves.js';
+import { access, projection, rename, session, settings } from './_lib/saves.js';
 
-const OPS = { session, rows, projection, settings, access };
+const OPS = { session, rows, projection, settings, access, rename };
 /** The Firebase web settings, pasted as Firebase shows them (`const firebaseConfig = {…};`) or as JSON. */
 export function webConfig(text) {
   try { return JSON.parse(text); } catch { /* not JSON: read name: "value" pairs */ }

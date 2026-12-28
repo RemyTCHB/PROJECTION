@@ -1,5 +1,6 @@
 // Projections: a live plan for a quarter, kept by month. Every change shows at once and can be undone; Save makes a new
 // version everyone sees. Unsaved work is kept in this browser until it is saved or discarded.
+import { renamePlan } from '../engine/rename.js';
 import { FOLLOW_UP, KNOWN_EXITS } from '../engine/config.js';
 import { inMonths, marketingNames, ratio, sum, uniq } from '../engine/core.js';
 import { elapsedDays, monthLabel, monthOf, periodOf, quarterOptions } from '../engine/periods.js';
@@ -13,7 +14,7 @@ import { day, money, num, pct, plural, stamp, times } from './format.js';
 const drafts = {};  // quarter -> {p, base (the version it started from), dirty, past, future, note}
 export const hasUnsaved = () => Object.values(drafts).some((d) => d.dirty);
 const KEY = (qid) => `plan:${store.me?.email}:${qid}`;
-const keep = (qid, d) => { try { if (d?.dirty) localStorage.setItem(KEY(qid), JSON.stringify({ p: d.p, base: d.base, note: d.note })); else localStorage.removeItem(KEY(qid)); } catch { /* no storage */ } };
+const keep = (qid, d) => { try { if (d?.dirty) localStorage.setItem(KEY(qid), JSON.stringify({ p: d.p, base: d.base, note: d.note, names: d.names })); else localStorage.removeItem(KEY(qid)); } catch { /* no storage */ } };
 /** Signing out leaves nothing behind on this computer. */
 export function forgetDrafts() { for (const k of Object.keys(drafts)) delete drafts[k]; try { for (const k of Object.keys(localStorage)) if (k.startsWith('plan:')) localStorage.removeItem(k); } catch { /* no storage */ } }
 const deals1 = (v) => num(v, Number.isInteger(v) ? 0 : 1), SHORT = { profit: 'Profit', revenue: 'Revenue', deals: 'Deals' };
@@ -22,11 +23,14 @@ const Delta = ({ now, was, up = true, show = money }) => { const d = now - was; 
 /** The working copy of a quarter: unsaved work, else the saved version, else a new plan from its base (or its actuals). */
 function start(qid, period, ds, st) {
   const saved = store.projections[qid], version = saved?.version || 0; let d = drafts[qid];
-  if (!d) { try { const k = JSON.parse(localStorage.getItem(KEY(qid))); if (k) d = drafts[qid] = { p: pn.normalizePlan(k.p), base: k.base, note: k.note || '', dirty: true, past: [], future: [], found: true }; } catch { /* unreadable: start clean */ } }
+  if (!d) { try { const k = JSON.parse(localStorage.getItem(KEY(qid))); if (k) d = drafts[qid] = { p: pn.normalizePlan(k.p), base: k.base, note: k.note || '', names: k.names || 0, dirty: true, past: [], future: [], found: true }; } catch { /* unreadable: start clean */ } }
   if (!d || (!d.dirty && (d.base !== version || (!saved && d.on !== ds)))) {
     let p; try { p = saved ? pn.openPlan(JSON.parse(saved.payload), ds, period) : null; } catch { p = null; }
-    d = drafts[qid] = { p: p || (period.end < ds.today ? pn.actualsPlan(ds, st, period) : pn.startPlan(ds, st, period)), base: version, on: ds, dirty: false, past: [], future: [], note: '' };
+    d = drafts[qid] = { p: p || (period.end < ds.today ? pn.actualsPlan(ds, st, period) : pn.startPlan(ds, st, period)), base: version, on: ds, dirty: false, past: [], future: [], note: '', names: st.renames.length };
   }
+  // a source renamed since this copy was made is renamed here too, in every step of Undo
+  for (const { from, to } of st.renames.slice(d.names)) { const f = (p) => renamePlan(p, from, to); Object.assign(d, { p: f(d.p), past: d.past.map(f), future: d.future.map(f) }); }
+  if (d.names !== st.renames.length) { d.names = st.renames.length; keep(qid, d); }
   return d;
 }
 

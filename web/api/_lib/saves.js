@@ -3,8 +3,9 @@ import { DEFAULT_SETTINGS, LOOKBACKS } from '../../engine/config.js';
 import { cleanGrant, isEmail, membersOf, permsFor } from '../../engine/access.js';
 import { checkColors } from '../../engine/colors.js';
 import { normalizeAny } from '../../engine/planner.js';
-import { parseDate } from '../../engine/rows.js';
-import { accessDoc, aliasOf, audit, companyDomains, companyEmail, db, isOwner, ownerEmails, refuse, resolve } from './base.js';
+import { badName, planHas, renamePlan, renameSettings, settingsHave } from '../../engine/rename.js';
+import { pack, parseDate, unpack } from '../../engine/rows.js';
+import { FieldPath, accessDoc, aliasOf, audit, companyDomains, companyEmail, db, isOwner, ownerEmails, refuse, resolve } from './base.js';
 
 const payload = (x) => { try { return normalizeAny(x); } catch (e) { return refuse(400, e.message); } };
 async function addVersion(who, p, note, base) {
@@ -53,6 +54,34 @@ export async function settings(who, input) {
     audit(tx, who, { tab: 'settings', action: 'edit', count: keys.length, items: JSON.stringify(keys.map((k) => ({ id: k, before: now[k], after: ch[k] }))) });
   });
   return { ok: true };
+}
+
+/** Renames a source or cost line in every cost, deal, KPI, setting and saved plan, all or nothing. An existing name is
+ *  refused: that would join two sources, which can't be taken apart again. */
+export async function rename(who, input) {
+  for (const k of ['settings', 'costs', 'revenues', 'projections']) if (who.perms[k] !== 'edit') refuse(403, 'Renaming changes costs, revenues, projections and settings, so you need to be able to edit all of them.');
+  const from = String(input.from || ''), to = String(input.to || '').trim().replace(/\s+/g, ' '), bad = badName(from, to); if (!from || bad) refuse(400, bad || 'Choose a name to change.');
+  return db().runTransaction(async (tx) => {
+    const at = Date.now(), ref = db().doc('settings/app'), st = { ...DEFAULT_SETTINGS, ...(await tx.get(ref)).data() }, count = { costs: 0, revenues: 0, kpis: 0, plans: 0 }, writes = [], held = {};
+    for (const tab of ['costs', 'revenues', 'kpis']) held[tab] = (await tx.get(db().collection(tab))).docs;
+    const plans = (await tx.get(db().collection('projections'))).docs, all = [...plans]; for (const d of plans) all.push(...(await tx.get(d.ref.collection('versions'))).docs);
+    let taken = settingsHave(st, to), known = settingsHave(st, from);
+    for (const [tab, docs] of Object.entries(held)) for (const d of docs) {
+      const mine = [];
+      for (const [id, text] of Object.entries(d.data().rows || {})) {
+        const row = unpack(tab, id, text); if (row.source === to) taken = true; if (row.source !== from) continue;
+        const { id: _, ...rest } = row; mine.push(new FieldPath('rows', id), pack({ ...rest, source: to, v: row.v + 1, by: who.email, byName: who.name, at })); count[tab] += 1;
+      }
+      if (mine.length) writes.push([d.ref, mine]);
+    }
+    for (const d of all) { const p = JSON.parse(d.data().payload); if (planHas(p, to)) taken = true; if (planHas(p, from)) { writes.push([d.ref, ['payload', JSON.stringify(renamePlan(p, from, to))]]); if (d.ref.parent.id === 'versions') count.plans += 1; } }
+    if (taken) refuse(409, `"${to}" is already in use. Renaming would join the two for good, so choose a name nothing else has.`);
+    if (!known && !writes.length) refuse(404, `Nothing is called "${from}" any more.`);
+    for (const [r, fields] of writes) tx.update(r, ...fields);
+    const changes = renameSettings(st, from, to); tx.set(ref, { ...changes, updated: at }, { mergeFields: [...Object.keys(changes), 'updated'] });
+    audit(tx, who, { tab: 'settings', action: 'edit', count: 1, what: `Renamed "${from}" to "${to}": ${count.costs} costs, ${count.revenues} deals, ${count.plans} saved plan versions`, items: '[]' });
+    return { ok: true, to, ...count };
+  });
 }
 
 /** Team Members: the list, adding or changing one person, removing one. Each is its own change, so two managers can't undo each other. */
