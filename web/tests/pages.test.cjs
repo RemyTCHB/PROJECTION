@@ -144,6 +144,10 @@ test('goals: the rest follows the deals, a typed number stays, months must match
   await owner.locator('.ctl', { hasText: 'Show' }).locator('button').first().click(); assert.equal(await val('Deals Closed'), 45); await save.click(); await toast(owner, 'goals saved');
   await view(morgan, 'Goals'); await morgan.locator('main', { hasText: 'Saved by' }).waitFor(); if (await morgan.getByRole('button', { name: 'Follow The Goals' }).count()) { await morgan.getByRole('button', { name: 'Follow The Goals' }).click(); await morgan.waitForSelector('.gbar'); }
 });
+test('Online Now: everyone here, what they are, and the devices they are on', async () => {
+  await owner.click('.active'); const row = (n) => owner.locator('.on1', { hasText: n }); await row('Morgan Lee').waitFor(); assert.match(await owner.textContent('.onhead'), /Online Now · \d/); assert.match(await row('Morgan Lee').textContent(), /Manager/); assert.match(await row('You').textContent(), /Owner · You/);
+  assert.equal(await row('Morgan Lee').locator('.dev.on').getAttribute('aria-label'), 'On a computer'); if (process.env.SHOT) await owner.locator('.panel').screenshot({ path: `${process.env.SHOT}-online.png` }); await owner.keyboard.press('Escape');
+});
 test('members are added by hand: view only, then page by page, then removed, all live', async () => {
   const alex = await open('alex', 'Alex Stone'); await alex.waitForSelector("text=doesn't have access"); await menu(owner, 'Team Members');
   await owner.click('text=Add Member'); const d = owner.locator('dialog'), f = (l) => d.locator('label', { hasText: l }).locator('input'), add = d.locator('.g-btn', { hasText: 'Add Member' });

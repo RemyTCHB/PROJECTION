@@ -1,8 +1,8 @@
 import { html, render, useEffect, useRef, useState } from '../vendor/ui.js';
-import { needKpis, boot, dataReady, dataset, now, signIn, signOut, useStore } from './data.js';
+import { needKpis, boot, dataReady, dataset, now, roleOf, signIn, signOut, useStore } from './data.js';
 import { Btn, Dialog, Icon, ask, useAway } from './ui.js';
 import { clock, stamp } from './format.js';
-import { ARCHIVED, PAGES as ACCESS } from '../engine/access.js';
+import { ARCHIVED } from '../engine/access.js';
 import { qualityChecks } from '../engine/quality.js';
 import { Projections, forgetDrafts, hasUnsaved } from './projections.js';
 import { RowsPage } from './tables.js';
@@ -21,7 +21,6 @@ const allowed = (perms, k) => (k === 'help' ? true : k === 'team' || k === 'hist
 const go = (k) => { location.hash = k; };
 
 const Face = ({ p, size = 40 }) => html`<span class="face" style=${`width:${size}px;height:${size}px;font-size:${size * 0.36}px`}>${(p.name || p.email || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase()}${p.photo && html`<img src=${p.photo} alt="" referrerpolicy="no-referrer" onError=${(e) => e.target.remove()} />`}</span>`;
-const roleText = (s) => (s.me.owner ? 'Owner' : Object.keys(ACCESS).some((k) => s.perms[k] === 'edit') ? 'Can Edit' : 'View Only');
 
 function useTick(ms) { const [, set] = useState(0); useEffect(() => { const t = setInterval(() => set((n) => n + 1), ms); return () => clearInterval(t); }, []); }
 
@@ -32,7 +31,9 @@ function Clock() {
     ${open && html`<div class="panel g-pop"><h4>${title}</h4><p>${s.failed || text}</p>${s.lastSaved ? html`<p class="note">Last saved ${stamp(s.lastSaved)}</p>` : ''}${['failed', 'offline'].includes(s.sync) && html`<${Btn} kind="indigo" onClick=${() => location.reload()}>Retry Now<//>`}</div>`}</div>`;
 }
 const onlineNow = (s) => Object.entries(s.presence).map(([email, p]) => ({ email, ...p, seen: Object.values(p.devices || {}).filter((x) => now() - x.at < 3e5) })).filter((p) => p.seen.length).sort((a, b) => (a.name < b.name ? -1 : 1));
-const Online = ({ people }) => html`<h4>Online Now</h4>${people.map((p) => html`<div class="who" key=${p.email}><${Face} p=${p} size=${30} /><span><b>${p.name}</b><small>${p.seen.some((x) => x.phone) ? 'Phone' : 'Desktop'}</small></span></div>`)}`;
+const Device = ({ on, phone }) => { const t = `${on ? 'On' : 'Not on'} a ${phone ? 'phone' : 'computer'}`; return html`<span class=${`dev ${on ? 'on' : ''}`} role="img" title=${t} aria-label=${t}><${Icon} name=${phone ? 'phone' : 'desktop'} size=${16} /></span>`; };
+/** The same list as the Hub's: a live dot, who they are, and the devices they are on. */
+const Online = ({ people }) => { const s = useStore(); return html`<div class="onhead">Online Now · ${people.length}</div>${people.map((p) => html`<div class="on1" key=${p.email}><i></i><${Face} p=${p} size=${32} /><span class="onwho"><b>${p.name}</b><small>${[p.dept || 'Team', p.email === s.me.login && 'You'].filter(Boolean).join(' · ')}</small></span><${Device} phone on=${p.seen.some((x) => x.phone)} /><${Device} on=${p.seen.some((x) => !x.phone)} /></div>`)}`; };
 function Active() {
   useTick(3e4); const s = useStore(), [open, set] = useState(false), ref = useAway(open, () => set(false)), people = onlineNow(s);
   return html`<div class="drop desk" ref=${ref}><button type="button" class="active" onClick=${() => set(!open)}><i></i>Active <b>${people.length}</b></button>${open && html`<div class="panel g-pop end"><${Online} people=${people} /></div>`}</div>`;
@@ -48,7 +49,7 @@ function Menu() {
   const item = (icon, text, f) => html`<button type="button" class="g-item" onClick=${pick(f)}><${Icon} name=${icon} size=${16} />${text}</button>`;
   const leave = async () => { if (await ask({ title: 'Sign Out?', text: hasUnsaved() ? 'You have projection changes that are not saved. They will be lost.' : "You'll need your Google account to come back in.", ok: 'Sign Out' })) { forgetDrafts(); signOut(); } };
   return html`<div class="drop" ref=${ref}><button type="button" class="photo" aria-label="Your menu" onClick=${() => set(!open)}><${Face} p=${s.me} /></button>
-    ${open && html`<div class="panel g-pop end menu"><div class="who"><${Face} p=${s.me} /><span><b>${s.me.name}</b><small>${s.me.email}</small><em>${roleText(s)}</em></span></div><div class="phone"><${Theme} words /></div><hr />
+    ${open && html`<div class="panel g-pop end menu"><div class="who"><${Face} p=${s.me} /><span><b>${s.me.name}</b><small>${s.me.email}</small><em>${roleOf(s.me, s.perms)}</em></span></div><div class="phone"><${Theme} words /></div><hr />
       <div class="phone">${item('users', `Who's Online (${onlineNow(s).length})`, () => setWin('online'))}</div>
       ${allowed(s.perms, 'quality') && item('check', html`Data Quality${toCheck > 0 && html`<span class="count">${toCheck}</span>`}`, () => go('quality'))}${allowed(s.perms, 'settings') && item('settings', 'Settings', () => go('settings'))}
       ${s.perms.manage && item('users', 'Team Members', () => go('team'))}${s.perms.manage && item('history', 'Change History', () => go('history'))}${item('help', 'Help', () => go('help'))}${item('out', 'Sign Out', leave)}</div>`}</div>

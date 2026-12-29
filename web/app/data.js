@@ -4,6 +4,7 @@ import { useEffect, useState } from '../vendor/ui.js';
 import { buildDataset } from '../engine/dataset.js';
 import { DEFAULT_SETTINGS } from '../engine/config.js';
 import { unpack } from '../engine/rows.js';
+import { PAGES } from '../engine/access.js';
 import { easternDay } from './format.js';
 
 export const store = { phase: 'boot', message: '', me: null, perms: null, settings: DEFAULT_SETTINGS, projections: {}, presence: {},
@@ -106,7 +107,9 @@ async function checkIn(again = false) {
   }
 }
 const DEVICE = (() => { try { return (sessionStorage.device ||= batchId()); } catch { return batchId(); } })();
-const presence = (at) => { if (store.perms?.any) fb.setDoc(fb.doc(base, `presence/${store.me.login}`), { name: store.me.name, photo: store.me.photo || '', devices: { [DEVICE]: at ? { at, phone: innerWidth < 640 } : fb.deleteField() } }, { merge: true }).catch(() => {}); };
+/** What someone is, in a word or two: under their name in the menu and in Online Now. */
+export const roleOf = (me, perms) => (me.owner ? 'Owner' : perms.manage ? 'Manager' : Object.keys(PAGES).some((k) => perms[k] === 'edit') ? 'Can Edit' : 'View Only');
+const presence = (at) => { if (store.perms?.any) fb.setDoc(fb.doc(base, `presence/${store.me.login}`), { name: store.me.name, photo: store.me.photo || '', dept: roleOf(store.me, store.perms), devices: { [DEVICE]: at ? { at, phone: innerWidth < 640 } : fb.deleteField() } }, { merge: true }).catch(() => {}); };
 const present = () => presence(now());
 export async function signIn() { const p = new fb.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); try { await fb.signInWithPopup(auth, p); } catch (e) { if (!/popup-closed|cancelled/.test(e.code || '')) { store.message = "Google sign-in didn't finish. Please try again."; changed(); } } }
 export async function signOut() { presence(0); await new Promise((r) => { setTimeout(r, 150); }); await fb.signOut(auth); }
