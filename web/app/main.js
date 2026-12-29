@@ -1,8 +1,8 @@
 import { html, render, useEffect, useRef, useState } from '../vendor/ui.js';
 import { boot, dataReady, dataset, now, signIn, signOut, useStore } from './data.js';
-import { Btn, Dialog, Icon, ask, useAway } from './ui.js';
+import { Title, Btn, Dialog, Icon, ask, useAway } from './ui.js';
 import { clock, stamp } from './format.js';
-import { ARCHIVED, presetOf } from '../engine/access.js';
+import { ARCHIVED, PAGES as ACCESS } from '../engine/access.js';
 import { qualityChecks } from '../engine/quality.js';
 import { Projections, forgetDrafts, hasUnsaved } from './projections.js';
 import { RowsPage } from './tables.js';
@@ -15,13 +15,15 @@ import { History, Team } from './team.js';
 import { Help } from './help.js';
 
 const TABS = [['projections', 'Projections', Projections], ['costs', 'Costs', RowsPage], ['revenues', 'Revenues', RowsPage], ['kpis', 'KPIs', RowsPage], ['pta', 'PTA', Pta], ['funnel', 'Funnel', Funnel], ['backtest', 'Backtest', Backtest]];
+/** For someone who only has the page that is still being built. */
+const Soon = () => html`<${Title} a="PTA" b="Is On Its Way" /><div class="card"><p style="text-align:center">You're all set up. The page is still being built, and it will show here as soon as it's ready.</p></div>`;
 const PAGES = TABS.filter(([k]) => !ARCHIVED.includes(k));
-const EXTRA = { quality: Quality, settings: Settings, team: Team, history: History, help: Help };
+const EXTRA = { quality: Quality, settings: Settings, team: Team, history: History, help: Help, soon: Soon };
 const allowed = (perms, k) => (k === 'help' ? true : k === 'team' || k === 'history' ? perms.manage : perms[k] && perms[k] !== 'none');
 const go = (k) => { location.hash = k; };
 
 const Face = ({ p, size = 40 }) => html`<span class="face" style=${`width:${size}px;height:${size}px;font-size:${size * 0.36}px`}>${(p.name || p.email || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase()}${p.photo && html`<img src=${p.photo} alt="" referrerpolicy="no-referrer" onError=${(e) => e.target.remove()} />`}</span>`;
-const roleText = (s) => (s.me.owner ? 'Owner' : { view: 'View Only', edit: 'Can Edit' }[presetOf(s.perms)] || 'Member');
+const roleText = (s) => (s.me.owner ? 'Owner' : Object.keys(ACCESS).some((k) => s.perms[k] === 'edit') ? 'Can Edit' : 'View Only');
 
 function useTick(ms) { const [, set] = useState(0); useEffect(() => { const t = setInterval(() => set((n) => n + 1), ms); return () => clearInterval(t); }, []); }
 
@@ -57,11 +59,11 @@ function Menu() {
 function Shell() {
   const s = useStore(), [hash, setHash] = useState(location.hash.slice(1)), [slim, setSlim] = useState(false), tabs = useRef();
   useEffect(() => { const h = () => { setHash(location.hash.slice(1)); scrollTo(0, 0); }, y = () => setSlim((v) => (scrollY > 120 ? true : scrollY < 40 ? false : v)); addEventListener('hashchange', h); addEventListener('scroll', y, { passive: true }); return () => { removeEventListener('hashchange', h); removeEventListener('scroll', y); }; }, []);
-  const mine = PAGES.filter(([k]) => allowed(s.perms, k)), want = hash.split('/')[0], page = (mine.some(([k]) => k === want) || (EXTRA[want] && allowed(s.perms, want)) ? want : '') || mine[0]?.[0] || ['quality', 'settings', 'team'].find((k) => allowed(s.perms, k)) || 'help', View = EXTRA[page] || PAGES.find(([k]) => k === page)[2];
+  const mine = PAGES.filter(([k]) => allowed(s.perms, k)), want = hash.split('/')[0], page = (mine.some(([k]) => k === want) || (EXTRA[want] && allowed(s.perms, want)) ? want : '') || mine[0]?.[0] || ['quality', 'settings', 'team'].find((k) => allowed(s.perms, k)) || (allowed(s.perms, 'pta') ? 'soon' : 'help'), View = EXTRA[page] || PAGES.find(([k]) => k === page)[2];
   useEffect(() => { const b = tabs.current?.querySelector('[aria-current]'); if (b) tabs.current.scrollTo({ left: b.offsetLeft - tabs.current.clientWidth / 2 + b.offsetWidth / 2 }); }, [page]);
   return html`<header class=${slim ? 'slim' : ''}><div class="bar"><div class="left"><a href="#projections" class="logo" aria-label="Projection Tool"><img class="full" src="/img/logo-full.png" alt="Total Cash Home Buyers" /><img class="full dark" src="/img/logo-full-white.png" alt="" /><img class="mark" src="/img/logo-mark.png" alt="Total Cash Home Buyers" /></a><${Clock} /></div>
       <div class="right"><${Active} /><${Theme} /><${Menu} /></div></div>
-      <nav class="g-tabs g-main fade-x" ref=${tabs} aria-label="Pages">${mine.map(([k, t]) => html`<a key=${k} href=${`#${k}`} aria-current=${k === page ? 'page' : undefined}>${t}</a>`)}</nav></header>
+      ${mine.length > 0 && html`<nav class="g-tabs g-main fade-x" ref=${tabs} aria-label="Pages">${mine.map(([k, t]) => html`<a key=${k} href=${`#${k}`} aria-current=${k === page ? 'page' : undefined}>${t}</a>`)}</nav>`}</header>
     <main>${dataReady() ? html`<${View} key=${page} tab=${page} />` : html`<div class="splash"><img src="/img/logo-mark.png" alt="Loading" /></div>`}</main>`;
 }
 function App() {

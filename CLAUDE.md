@@ -110,8 +110,8 @@ sync when a rule changes.
   following the Hub's `docs/APP-STANDARD.md`. The switch was made 2026-12-26.
 - 2026 was loaded once from the sheet in December 2026; the sheet is no longer read. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
 - The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
-- Members are added by hand on Team Members (owner, 2026-12-27; `web/app/team.js`, `engine/access.js`): View Only, Can Edit or per page, plus See Costs And Profit and
-  Manage Team Members. No Hub, no roles. The owner is `OWNER_EMAILS` in Vercel. Setup: `web/SETUP.md`.
+- Members are added by hand on Team Members (owner, 2026-12-27; `web/app/team.js`, `engine/access.js`): each page is Hidden, View or Edit per person
+  (owner, 2026-12-29), with starting points, plus Manage Team Members. `SOON` pages can be given before they are built. No Hub, no roles. The owner is `OWNER_EMAILS` in Vercel. Setup: `web/SETUP.md`.
 - Top tabs are Projections, Costs, Revenues only; Data Quality, Settings, Team Members, Change History and Help are in the photo menu.
 - Every source, exit and cost line has a color (`engine/colors.js`: suggestions, overridden by the `colors` setting); show names with `Chip` so a change
   reaches everywhere. Settings has one Sources list with an active switch per row (inactive = `inactive_sources` plus any other source in the data) and Download Backup; no load, import or clear.

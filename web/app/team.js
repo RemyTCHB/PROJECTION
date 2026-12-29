@@ -1,5 +1,5 @@
 // Team Members: add someone by hand and choose what they can do, in one step. Also the change history.
-import { PAGES, PRESETS, SWITCHES, isEmail, presetOf } from '../engine/access.js';
+import { MANAGE, PAGES, PRESETS, SOON, isEmail, presetOf } from '../engine/access.js';
 import { TABLES } from '../engine/rows.js';
 import { useEffect, useState } from '../vendor/ui.js';
 import { api, fetchDocs, useStore } from './data.js';
@@ -7,27 +7,32 @@ import { Box, Btn, Dialog, Empty, Head, Note, Pill, Table, Tabs, Title, ask, htm
 import { cents, day, plural, stamp } from './format.js';
 
 const LEVEL = { none: 'Hidden', view: 'View', edit: 'Edit' };
-const Switch = ({ k, on, set }) => html`<div class="swrow"><button type="button" class="g-switch" role="switch" aria-checked=${String(on)} aria-label=${SWITCHES[k].label} onClick=${() => set(!on)}></button><span><b>${SWITCHES[k].label}</b><small>${SWITCHES[k].help}</small></span></div>`;
+const listed = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+/** What someone can do, in a sentence. */
+function inWords(g) {
+  const at = (l) => listed(Object.entries(PAGES).filter(([k]) => g[k] === l).map(([, p]) => p.label)), edit = at('edit'), view = at('view');
+  return [edit && `Can edit ${edit}.`, view && `Can view ${view}.`, g.manage && 'Can manage team members.'].filter(Boolean).join(' ') || 'Nothing yet: choose at least one page.';
+}
 function MemberDialog({ member, domains, onClose, onDone, onRemove }) {
-  const [name, setName] = useState(member?.name || ''), [email, setEmail] = useState(member?.email || ''), [grant, setGrant] = useState(member?.grant || PRESETS.view.grant), [kind, setKind] = useState(member ? presetOf(member.grant) : 'view'), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  const choose = (k) => { setKind(k); if (PRESETS[k]) setGrant({ ...PRESETS[k].grant, money: grant.money, manage: grant.manage }); }, put = (k, v) => setGrant((g) => ({ ...g, [k]: v }));
+  const [name, setName] = useState(member?.name || ''), [email, setEmail] = useState(member?.email || ''), [grant, setGrant] = useState(member?.grant || PRESETS.view.grant), [error, setError] = useState(''), [busy, setBusy] = useState(false), kind = presetOf(grant), put = (k, v) => { setError(''); setGrant((g) => ({ ...g, [k]: v })); };
   const save = async () => { if (!name.trim()) { setError('Type their name.'); return; } if (!isEmail(email.trim())) { setError('Type their full email address.'); return; } setBusy(true); setError(''); try { onDone(await api('access', { action: 'save', isNew: !member, email: email.trim(), name: name.trim(), grant }), member ? 'Saved. It applies right away.' : `${name.trim()} is added. They can sign in now.`); } catch (e) { setError(e.message); setBusy(false); } };
   return html`<${Dialog} title=${member ? `Edit ${member.name || member.email}` : 'Add Member'} onClose=${onClose} actions=${html`${member && html`<${Btn} kind="danger" icon="trash" onClick=${onRemove}>Remove<//>`}<span class="grow"></span><${Btn} onClick=${onClose}>Cancel<//><${Btn} kind="indigo" disabled=${busy} onClick=${save}>${member ? 'Save' : 'Add Member'}<//>`}>
     <div class="form"><label><span class="lbl">Name *</span><input value=${name} onInput=${(e) => setName(e.target.value)} /></label><label><span class="lbl">Email *</span><input type="email" value=${email} disabled=${Boolean(member)} placeholder=${`name@${domains[0]}`} onInput=${(e) => setEmail(e.target.value)} />${!member && html`<small>The Google address they sign in with: ${domains.map((d) => `@${d}`).join(' or ')}.</small>`}</label></div>
-    <h3>What They Can Do</h3><${Tabs} label="Access" value=${kind} onChange=${choose} options=${[...Object.entries(PRESETS).map(([k, p]) => [k, p.label]), ['custom', 'Choose Per Page']]} /><${Note}>${PRESETS[kind]?.help || 'Set each page on its own.'}<//>
-    ${kind === 'custom' && html`<div class="perpage">${Object.entries(PAGES).map(([k, p]) => html`<div key=${k}><span>${p.label}${p.money && !grant.money && html`<small>Hidden without costs and profit</small>`}</span><${Tabs} label=${p.label} value=${grant[k]} onChange=${(v) => put(k, v)} options=${p.levels.map((l) => [l, LEVEL[l]])} /></div>`)}</div>`}
-    <${Switch} k="money" on=${grant.money} set=${(v) => put('money', v)} /><${Switch} k="manage" on=${grant.manage} set=${(v) => put('manage', v)} />${error && html`<p class="g-error">${error}</p>`}<//>`;
+    <h3>What They Can See And Change</h3><div class="quick"><span class="lbl">Start From</span>${Object.entries(PRESETS).map(([k, p]) => html`<button type="button" key=${k} class=${`kindtag ${kind === k ? 'on' : ''}`} aria-pressed=${String(kind === k)} onClick=${() => { setError(''); setGrant({ ...p.grant, manage: grant.manage }); }}>${p.label}</button>`)}</div>
+    <div class="perpage">${Object.entries(PAGES).map(([k, p]) => html`<div key=${k}><span>${p.label}<small>${SOON.includes(k) ? `${p.help}. Being built: set it now and it opens for them when it's ready` : p.help}</small></span><${Tabs} label=${p.label} value=${grant[k]} onChange=${(v) => put(k, v)} options=${p.levels.map((l) => [l, LEVEL[l]])} /></div>`)}</div>
+    <div class="swrow"><button type="button" class="g-switch" role="switch" aria-checked=${String(grant.manage)} aria-label=${MANAGE.label} onClick=${() => put('manage', !grant.manage)}></button><span><b>${MANAGE.label}</b><small>${MANAGE.help}</small></span></div>
+    <${Box}><b>${name.trim() || 'This person'}:</b> ${inWords(grant)}<//>${error && html`<p class="g-error">${error}</p>`}<//>`;
 }
 export function Team() {
   const s = useStore(), [data, setData] = useState(null), [win, setWin] = useState(null), [error, setError] = useState('');
   useEffect(() => { api('access', { action: 'get' }, true).then(setData, (e) => setError(e.message)); }, []);
   if (!data) return html`<${Title} a="Team" b="Members" />${error ? html`<${Box} kind="bad">${error}<//>` : html`<${Empty}>Loading…<//>`}`;
-  const done = (d, text) => { setData(d); setWin(null); toast(text); }, about = (g) => ({ view: 'View Only', edit: 'Can Edit' }[presetOf(g)] || Object.entries(PAGES).filter(([k]) => g[k] !== 'none').map(([k, p]) => `${p.label}: ${LEVEL[g[k]]}`).join(' · ') || 'No pages');
+  const done = (d, text) => { setData(d); setWin(null); toast(text); }, level = (v) => (v === 'none' ? '—' : html`<${Pill} kind=${v === 'edit' ? 'good' : ''}>${LEVEL[v]}<//>`), who = (name, email) => html`<b>${name}</b><small class="mail">${email}</small>`;
   const remove = async (m) => { if (!await ask({ title: `Remove ${m.name || m.email}?`, text: 'They lose access right away. What they entered stays.', ok: 'Remove', danger: true })) return; try { done(await api('access', { action: 'remove', email: m.email }), `${m.name || m.email} is removed`); } catch (e) { toast(e.message, { ms: 7000 }); } };
-  const members = data.members.filter((m) => !m.owner);
-  return html`<${Title} a="Team" b="Members" /><${Note}>Only the people here can sign in. Add someone, choose what they can do, and send them the link to this page.<//>
+  const members = data.members.filter((m) => !m.owner), pages = Object.entries(PAGES);
+  return html`<${Title} a="Team" b="Members" /><${Note}>Only the people here can sign in. Choose what each one can see and change, page by page, then send them the link to this page.<//>
     <div class="actions"><${Btn} kind="primary" icon="plus" onClick=${() => setWin({ k: 'add' })}>Add Member<//></div>
-    <${Table} cls="team" cols=${['Name', 'Email', 'Access', 'Costs And Profit', 'Manages Team', '']} rows=${[...data.owners.map((e) => ({ key: e, cells: [e === s.me.email ? s.me.name : 'Owner', e, html`<${Pill} kind="good">Owner<//>`, 'Yes', 'Yes', html`<small>Always has full access</small>`] })), ...members.map((m) => ({ key: m.email, cells: [m.name || '—', m.email, html`<${Pill} kind=${presetOf(m.grant) === 'edit' ? 'good' : ''}>${about(m.grant)}<//>`, m.grant.money ? 'Yes' : 'No', m.grant.manage ? 'Yes' : 'No', html`<span class="fix"><${Btn} icon="edit" onClick=${() => setWin({ k: 'edit', m })}>Edit<//><${Btn} kind="danger" icon="trash" title=${`Remove ${m.name || m.email}`} onClick=${() => remove(m)} /></span>`] }))]} />
+    <${Table} cls="team" cols=${['Member', ...pages.map(([k, p]) => `${p.label}${SOON.includes(k) ? ' (Soon)' : ''}`), 'Manages Team', '']} rows=${[...data.owners.map((e) => ({ key: e, cells: [who(e === s.me.email ? s.me.name : 'Owner', e), ...pages.map(([, p]) => level(p.levels.at(-1))), 'Yes', html`<small>Owner: always has full access</small>`] })), ...members.map((m) => ({ key: m.email, cells: [who(m.name || '—', m.email), ...pages.map(([k]) => level(m.grant[k])), m.grant.manage ? 'Yes' : '—', html`<span class="fix"><${Btn} icon="edit" onClick=${() => setWin({ k: 'edit', m })}>Edit<//><${Btn} kind="danger" icon="trash" title=${`Remove ${m.name || m.email}`} onClick=${() => remove(m)} /></span>`] }))]} />
     ${!members.length && html`<${Note}>No members yet. Only the owner can sign in.<//>`}${win && html`<${MemberDialog} key=${win.m?.email || 'new'} member=${win.m} domains=${data.domains} onClose=${() => setWin(null)} onDone=${done} onRemove=${() => { setWin(null); remove(win.m); }} />`}`;
 }
 
