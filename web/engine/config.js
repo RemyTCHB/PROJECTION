@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   inactive_sources: [],  // named as inactive in Settings; any other source that isn't active counts as inactive too
   cost_order: [],  // cost lines in the order they show in every month (engine/lists.js)
   cost_type: {},  // {source: 'fixed' | 'variable'}; SEO sources are fixed unless this says otherwise
+  split_flips: true,  // count Fix & Flip deals as Purchase or Sale (engine/flips.js)
   dropdowns: {},  // {acq: [names], …} what each Revenues dropdown offers; not set = every name in use
   colors: {},  // picked in Settings; the rest use the suggestions in colors.js
   renames: [],  // [{from, to}] in order, so unsaved plans kept in someone's browser follow too (engine/rename.js)
@@ -27,7 +28,7 @@ export const KNOWN_EXITS = ['Novation', 'Wholesale', 'Retail Listing', 'Fix & Fl
 export const RENAMED_EXITS = { 'Novation Deal': 'Novation' };   // renamed by the owner, 2026-10-21
 export const BLOCKS = ['main', 'fix_flip', 'buy_hold'];
 export const BLOCK_LABELS = { main: 'Revenue', fix_flip: 'Fix & Flip', buy_hold: 'Buy & Hold' };
-export const blockOf = (exit) => (exit === 'Fix & Flip' ? 'fix_flip' : exit === 'Buy & Hold' ? 'buy_hold' : 'main');
+export const blockOf = (exit) => (/^Fix & Flip( Purchase| Sale)?$/.test(exit) ? 'fix_flip' : exit === 'Buy & Hold' ? 'buy_hold' : 'main');
 
 export const LEAD = 'Lead', NET_LEAD = 'Net Lead', LIVE_TRANSFER = 'Live Transfer Successful', CLOSED_DEAL = 'Closed Deal';
 export const QUALIFIED = 'Qualified', DISQUALIFIED = 'Disqualified', PENDING = 'Pending';

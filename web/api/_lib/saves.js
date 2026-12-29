@@ -4,7 +4,7 @@ import { cleanGrant, isEmail, membersOf, permsFor } from '../../engine/access.js
 import { checkColors } from '../../engine/colors.js';
 import { checkCostType, checkDropdowns } from '../../engine/lists.js';
 import { mismatches, normalizeAny } from '../../engine/planner.js';
-import { FIELDS, NEEDS, badName, planHas, renamePlan, renameSettings, settingsHave } from '../../engine/rename.js';
+import { FIELDS, NEEDS, badName, planHas, renamePlan, renameSettings, renamed, settingsHave } from '../../engine/rename.js';
 import { pack, parseDate, unpack } from '../../engine/rows.js';
 import { FieldPath, accessDoc, aliasOf, audit, companyDomains, companyEmail, db, isOwner, ownerEmails, refuse, resolve } from './base.js';
 
@@ -59,9 +59,9 @@ export async function settings(who, input) {
 }
 
 /** The fields of a table document whose rows use a name, as an update that gives them the new one. */
-function renamedRows(tab, held, keys, from, to, who, at) {
+function renamedRows(tab, held, keys, from, to, who, at, kind) {
   const out = [];
-  for (const [id, text] of Object.entries(held)) { const { id: _, ...row } = unpack(tab, id, text), hit = keys.filter((k) => row[k] === from); if (hit.length) out.push(new FieldPath('rows', id), pack({ ...row, ...Object.fromEntries(hit.map((k) => [k, to])), v: row.v + 1, by: who.email, byName: who.name, at })); }
+  for (const [id, text] of Object.entries(held)) { const { id: _, ...row } = unpack(tab, id, text), hit = keys.filter((k) => renamed(row[k], from, to, kind) !== row[k]); if (hit.length) out.push(new FieldPath('rows', id), pack({ ...row, ...Object.fromEntries(hit.map((k) => [k, renamed(row[k], from, to, kind)])), v: row.v + 1, by: who.email, byName: who.name, at })); }
   return out;
 }
 /** Renames a source or cost category, an exit strategy or a person in every cost, deal, setting and saved plan, all or
@@ -76,7 +76,7 @@ export async function rename(who, input) {
     const plans = kind === 'person' ? [] : (await tx.get(db().collection('projections'))).docs, all = [...plans]; for (const d of plans) all.push(...(await tx.get(d.ref.collection('versions'))).docs);
     let taken = false;
     for (const [tab, docs] of Object.entries(held)) for (const d of docs) {
-      const keys = FIELDS[kind][tab], rows = d.data().rows || {}, mine = renamedRows(tab, rows, keys, from, to, who, at); count[tab] += mine.length / 2;
+      const keys = FIELDS[kind][tab], rows = d.data().rows || {}, mine = renamedRows(tab, rows, keys, from, to, who, at, kind); count[tab] += mine.length / 2;
       for (const [id, text] of Object.entries(rows)) { const row = unpack(tab, id, text); if (tab === 'revenues') revenues.push(row); if (keys.some((k) => row[k] === to)) taken = true; }
       if (mine.length) { if (tab === 'kpis') months.push(d.ref); else writes.push([d.ref, mine]); }
     }
@@ -90,7 +90,7 @@ export async function rename(who, input) {
     audit(tx, who, { tab: 'settings', action: 'edit', count: 1, what: `Renamed "${from}" to "${to}": ${parts.join(', ')}`, items: '[]' });
     return { ok: true, to, ...count };
   });
-  await Promise.all(months.map((ref) => db().runTransaction(async (tx) => { const mine = renamedRows('kpis', (await tx.get(ref)).data()?.rows || {}, FIELDS[kind].kpis, from, to, who, at); if (mine.length) tx.update(ref, ...mine); })));
+  await Promise.all(months.map((ref) => db().runTransaction(async (tx) => { const mine = renamedRows('kpis', (await tx.get(ref)).data()?.rows || {}, FIELDS[kind].kpis, from, to, who, at, kind); if (mine.length) tx.update(ref, ...mine); })));
   return result;
 }
 

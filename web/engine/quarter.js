@@ -84,7 +84,7 @@ export function actualRoas(ds, p, months, st) {
 /** The deals behind a revenue number, newest first. */
 export function dealList(ds, months, p, exit = null, source = null) {
   const named = p ? projectedSources(p) : new Set();
-  return inMonths(ds.revenues, months).filter((r) => (exit == null || r.exit === exit) && (source == null || (source === FOLLOW_UP ? !named.has(r.source) : r.source === source)))
+  return inMonths(ds.revenues, months).filter((r) => (exit == null || [exit].flat().includes(r.exit)) && (source == null || (source === FOLLOW_UP ? !named.has(r.source) : r.source === source)))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 export const allExits = (...lists) => uniq(lists.flat()).filter(Boolean);

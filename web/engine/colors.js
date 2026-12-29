@@ -4,7 +4,7 @@ export const PALETTE = { Indigo: '#5b52b5', Blue: '#2a78d6', Sky: '#0e9bc9', Tea
 const P = PALETTE, SUGGESTED = {
   source: { 'PPC NW RDS': P.Indigo, 'PPC NW SM3': P.Orange, 'SEO HESEL (WEBUYSOUTHFL.COM)': P.Teal, 'SEO MEGA (TOTALCHB.CO)': P.Sky, 'Facebook Ads (HESEL)': P.Blue, 'SEO CARROT (TOTALCHB.COM)': P.Yellow, 'SEO (NW WordPress)': P.Green, 'SEO (GMB TCHB)': P.Lime,
     'SELF GEN': P.Violet, Referral: P.Pink, 'PPC FL RDS': P.Red, 'CALL (ReadyMode)': P.Crimson, 'Facebook Ads (AM)': P.Navy, 'Lead Zolo': P.Magenta, OctaTech: P.Brown, 'SMS (Lead Sherpa)': P.Gray, 'SMS (Smarter Contact)': P.Olive, 'Follow Up': P.Slate, 'ACQ Payroll': P.Brown, 'OPS Payroll': P.Slate, 'TC Payroll': P.Magenta, 'DISPO Payroll': P.Crimson, CONSULTING: P.Sky, 'General Expenses': P.Gray },
-  exit: { Novation: P.Violet, Wholesale: P.Green, 'Retail Listing': P.Blue, 'Fix & Flip': P.Orange, 'Buy & Hold': P.Teal, 'Rental Sale': P.Pink, 'JV Agreement': P.Yellow },
+  exit: { Novation: P.Violet, Wholesale: P.Green, 'Retail Listing': P.Blue, 'Fix & Flip': P.Orange, 'Fix & Flip Purchase': P.Brown, 'Fix & Flip Sale': P.Crimson, 'Buy & Hold': P.Teal, 'Rental Sale': P.Pink, 'JV Agreement': P.Yellow },
 };
 const wheel = Object.values(P);
 /** The suggestion for a name; new names always get the same color from the palette. */

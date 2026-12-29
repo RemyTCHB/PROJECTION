@@ -128,6 +128,9 @@ sync when a rule changes.
   - Opens on the newest saved plan from the current quarter on; quarters are grouped by year. Check The Base flags one-time deals and costs, each with a fix.
 - Costs say "category", never "line" (owner, 2026-12-29; the CSV column is still Source). Costs and Revenues have average tiles that follow the filters, and one
   toolbar line (`.toolbar`; less-used buttons under More).
+- Fix & Flip has a Purchase and a Sale (owner, 2026-12-29; `engine/flips.js`): plain Fix & Flip rows are sorted by address (older = purchase, newer = sale; a single
+  one from 2027 = purchase; a single 2026 one is asked about in Data Quality). A picked part is saved as the exit. `split_flips` turns it off (parity tests).
+- Every list in Settings can be reordered. Save settings with `saveSettings` (data.js): it shows at once and keeps quick changes in order.
 - `engine/lists.js`: `cost_order` (cost lines, same order every month), `dropdowns` (Revenues names offered; removing never changes a deal; an unlisted name asks first).
 - Tables are centred and never scroll sideways (owner, 2026-12-27): cards take over on small screens (`data-w`, end of `web/css/app.css`; give
   every new table cell a `data-l` label; a browser test checks every page at seven widths). Dates use `DateField` (glass calendar).

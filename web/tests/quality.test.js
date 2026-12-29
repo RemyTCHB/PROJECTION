@@ -28,3 +28,13 @@ test('saying it is right hides it, until the data changes', () => {
   raw.revenues[4].revenue = -9; assert.deepEqual(open(run(raw, st)).map((i) => i.id.split('|')[0]), ['negative_revenue']);
 });
 test('people who cannot see costs get no cost checks', () => { const codes = qualityChecks(raw0(), buildDataset(raw0(), st0, today), st0, false).map((g) => g.code); assert.ok(!codes.some((c) => /cost|spend|month_end/.test(c))); });
+
+test('Fix & Flip splits into a purchase and a sale; only a single 2026 deal is asked about', async () => {
+  const { sortFlips, exitChoices } = await import('../engine/flips.js'), { DEFAULT_SETTINGS } = await import('../engine/config.js'), { buildDataset: build } = await import('../engine/dataset.js'), { qualityChecks: check } = await import('../engine/quality.js'), { renamePlan, renameSettings } = await import('../engine/rename.js');
+  const d = (id, date, address, exit = 'Fix & Flip', revenue = 1) => ({ id, date, address, exit, revenue, source: 'S' }), rows = [d('a', '2026-03-01', '1 Oak Street, X'), d('b', '2026-06-01', '1 Oak St'), d('c', '2026-04-01', '2 Elm St'), d('d', '2027-02-01', '3 Fir St'), d('e', '2026-02-01', '4 Bay Rd', 'Wholesale'), d('f', '2026-09-01', '4 Bay Rd'), d('g', '2026-05-01', '5 Ash St', 'Fix & Flip Sale')], st = DEFAULT_SETTINGS;
+  const got = Object.fromEntries([...sortFlips(rows, st)].map(([r, e]) => [r.id, e])); assert.deepEqual(got, { a: 'Fix & Flip Purchase', b: 'Fix & Flip Sale', c: 'Fix & Flip', d: 'Fix & Flip Purchase', f: 'Fix & Flip Sale' });
+  const raw = { costs: [], revenues: rows, kpis: [] }, ds = build(raw, st, '2027-03-01'), found = check(raw, ds, st), of = (c) => found.find((g) => g.code === c)?.items || []; assert.equal(ds.revenues.find((r) => r.id === 'g').exit, 'Fix & Flip Sale');
+  assert.deepEqual(of('flip_part').map((i) => i.id), ['flip_part|c']); assert.equal(of('flip_part')[0].fixes[1].ops.save.revenues[0].exit, 'Fix & Flip Sale'); assert.deepEqual(of('flip_before').map((i) => i.id), ['flip_before|e|f']); assert.equal(of('same_address').length, 0); assert.equal(of('unknown_exit').length, 0);
+  assert.deepEqual(exitChoices(st, []).slice(3, 6), ['Fix & Flip', 'Fix & Flip Purchase', 'Fix & Flip Sale']);
+  const now = { ...st, ...renameSettings(st, 'Fix & Flip', 'Flips', 'exit', rows) }; assert.deepEqual(exitChoices(now, []).slice(3, 6), ['Flips', 'Flips Purchase', 'Flips Sale']); assert.equal(renamePlan({ sources: [{ source: 'S', exits: [{ exit: 'Fix & Flip Sale' }] }] }, 'Fix & Flip', 'Flips', 'exit').sources[0].exits[0].exit, 'Flips Sale');
+});

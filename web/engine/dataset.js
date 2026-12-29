@@ -4,6 +4,7 @@
 //   kpis     {id, date, created, kpi, quality, stage, acq, source, fus, lead_agent, address, lk}
 import { DISQUALIFIED, KPI_STAGES, LEAD, PENDING, QUALIFIED } from './config.js';
 import { addMonths, monthOf, monthsAgo } from './periods.js';
+import { sortFlips } from './flips.js';
 import { addrKey } from './keys.js';
 import { groupBy } from './core.js';
 
@@ -33,7 +34,8 @@ export function buildDataset(raw, st, today) {
   const blank = { count: 0, byQuality: {}, createdSinceStart: 0, leadsCounted: 0 };
   const keep = (tab) => (r) => { if (r.date >= start) return true; before[tab] += 1; return false; };
   const costs = raw.costs.filter(keep('costs')).map((r) => ({ ...r, month: monthOf(r.date), blank: r.cost == null, cost: r.cost ?? 0 }));
-  const revenues = raw.revenues.filter(keep('revenues')).map((r) => ({ ...r, month: monthOf(r.date), blank: r.revenue == null,
+  const parts = st.split_flips ? sortFlips(raw.revenues, st) : new Map();
+  const revenues = raw.revenues.filter(keep('revenues')).map((r) => ({ ...r, exit: parts.get(r) || r.exit, month: monthOf(r.date), blank: r.revenue == null,
     revenue: r.revenue ?? 0, addr_key: addrKey(r.address) }));
   const kpis = [], leads = [], leadNoCreated = [];
   for (const r of raw.kpis) {

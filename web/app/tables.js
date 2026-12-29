@@ -1,5 +1,6 @@
 // Costs, Revenues and KPIs: click a cell to change it; it saves when you leave it and everyone sees it at once.
 import { TABLES, cleanRow, fingerprint, shardOf } from '../engine/rows.js';
+import { covers, exitChoices, sortFlips } from '../engine/flips.js';
 import { DROPDOWNS, costOrder, dropdown } from '../engine/lists.js';
 import { leadKey } from '../engine/keys.js';
 import { groupBy, inMonths, sum, uniq } from '../engine/core.js';
@@ -14,7 +15,7 @@ const KINDS = { source: 'source', exit: 'exit' }, look = (f, v) => (KINDS[f.key]
 const shown = (f, v) => (f.type === 'money' ? cents(v) : textOf(f, v));
 /** What a dropdown offers: sources from the lists in Settings and the data, Revenues names from their lists in Settings. */
 export function namesFor(tab, f) {
-  const { raw, settings } = store; if (tab === 'revenues' && DROPDOWNS[f.key]) return dropdown(settings, raw.revenues, f.key);
+  const { raw, settings } = store; if (tab === 'revenues' && DROPDOWNS[f.key]) return f.key === 'exit' ? exitChoices(settings, raw.revenues) : dropdown(settings, raw.revenues, f.key);
   const seen = new Set(f.options || []);
   if (f.list === 'source') { for (const s of [...settings.active_sources, ...settings.inactive_sources, ...(tab === 'costs' ? settings.non_marketing : [])]) seen.add(s); for (const t of ['costs', 'revenues', 'kpis']) if (tab === 'costs' || t !== 'costs') for (const r of raw[t]) seen.add(r.source); } else for (const t of ['revenues', 'kpis']) for (const r of raw[t]) if (r[f.key]) seen.add(r[f.key]);
   seen.delete(''); const first = f.options || []; return [...first, ...[...seen].filter((x) => !first.includes(x)).sort((a, b) => a.localeCompare(b))];
@@ -29,7 +30,7 @@ async function okNames(tab, row, before) {
 }
 const refused = (e) => { toast(e.message, { ms: 7000 }); return false; };
 
-function Cell({ tab, f, row, names }) {
+function Cell({ tab, f, row, names, as }) {
   const [text, setText] = useState(null), [bad, setBad] = useState(''), done = useRef(false), first = textOf(f, row[f.key]);
   const save = async (value) => {
     if (done.current) return; const v = value ?? text;
@@ -40,7 +41,7 @@ function Cell({ tab, f, row, names }) {
     try { await saveRows(tab, [{ ...row, ...next, id: row.id, v: row.v }]); } catch (e) { refused(e); }
     done.current = false;
   };
-  if (text === null) return html`<button type="button" class="cell" onClick=${() => { setBad(''); setText(first); }}>${look(f, row[f.key]) || html`<i>—</i>`}</button>`;
+  if (text === null) return html`<button type="button" class="cell" onClick=${() => { setBad(''); setText(first); }}>${look(f, as || row[f.key]) || html`<i>—</i>`}</button>`;
   const key = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { done.current = true; setText(null); setTimeout(() => { done.current = false; }); } };
   const props = { value: text, onKeyDown: key, onBlur: () => save(), autoFocus: true, class: `cellin ${bad ? 'g-invalid' : ''}` };
   return html`<span class="celled" ref=${(el) => { const i = el?.querySelector('input'); if (i && !i.dataset.on) { i.dataset.on = 1; i.focus(); i.select(); } }}>${f.type === 'pick' ? html`<${Pick} ...${props} kind=${KINDS[f.key]} options=${names} onChange=${(v, chosen) => { setText(v); if (chosen) save(v); }} />` : f.type === 'date' ? html`<${DateField} ...${props} invalid=${bad} monthEnd=${tab === 'costs'} onChange=${(v, chosen) => { setText(v); if (chosen) save(v); }} />` : html`<input ...${props} inputmode=${f.type === 'money' ? 'decimal' : undefined} onInput=${(e) => setText(e.target.value)} />`}${bad && html`<span class="g-error">${bad}</span>`}</span>`;
@@ -128,7 +129,8 @@ export function RowsPage({ tab }) {
   const [f, setF] = useState({ month: '', source: '', pick: '', q: '' }), [sort, setSort] = useState(tab === 'costs' ? ['order', 1] : ['date', -1]), [open, setOpen] = useSaved(`months:${tab}`, null), [win, setWin] = useState(null), [marked, setMarked] = useState(() => new Set());
   const names = useMemo(() => Object.fromEntries(T.fields.filter((x) => x.type === 'pick').map((x) => [x.key, namesFor(tab, x)])), [tab, s.raw, s.settings]);
   const monthsHere = useMemo(() => uniq(all.map((r) => monthOf(r.date))).sort().reverse(), [all]), filtering = Boolean(f.source || f.pick || f.q.trim());
-  const rows = useMemo(() => { const q = f.q.trim().toLowerCase(); return all.filter((r) => (!f.month || r.date.startsWith(f.month)) && (!f.source || r.source === f.source) && (!f.pick || r[second] === f.pick) && (!q || T.fields.some((x) => shown(x, r[x.key]).toLowerCase().includes(q) || String(r[x.key] ?? '').toLowerCase().includes(q)))); }, [all, f]);
+  const parts = useMemo(() => (tab === 'revenues' ? sortFlips(all, s.settings) : new Map()), [all, s.settings]);
+  const rows = useMemo(() => { const q = f.q.trim().toLowerCase(); return all.filter((r) => (!f.month || r.date.startsWith(f.month)) && (!f.source || r.source === f.source) && (!f.pick || covers(s.settings, f.pick).includes(parts.get(r) || r[second])) && (!q || T.fields.some((x) => shown(x, r[x.key]).toLowerCase().includes(q) || String(r[x.key] ?? '').toLowerCase().includes(q)) || parts.get(r)?.toLowerCase().includes(q))); }, [all, f, parts]);
   const place = useMemo(() => new Map(tab === 'costs' ? costOrder(s.settings, uniq(all.map((r) => r.source))).map((n, i) => [n, i]) : []), [all, s.settings]);
   const groups = useMemo(() => [...groupBy(rows, (r) => monthOf(r.date))].sort((a, b) => (a[0] < b[0] ? 1 : -1) * (sort[0] === 'date' && sort[1] > 0 ? -1 : 1)).map(([m, g]) => [m, sort[0] === 'order' ? g.sort((a, b) => place.get(a.source) - place.get(b.source) || byKey('date', 1)(a, b)) : g.sort(byKey(...sort))]), [rows, sort, place]);
   // the newest month starts open; a search or a chosen month opens what it finds
@@ -149,7 +151,7 @@ export function RowsPage({ tab }) {
     <div class="tiles">${tiles.map(([l, v, about]) => html`<div class="tile" key=${l}><span class="lbl">${l}</span><b>${v}</b><small>${about}</small></div>`)}</div>
     <div class="toolbar">${can && html`<${Btn} kind="primary" icon="plus" onClick=${() => setWin({ k: 'row' })}>Add ${T.one}<//>${tab === 'costs' && html`<${Btn} icon="calendar" onClick=${() => setWin({ k: 'month' })}>Post A Month<//>`}<i class="sep"></i>`}
       ${choose('Month', 'month', [['', 'All Months'], ...monthsHere.map((m) => [m, monthLabel(m)])])}${choose(tab === 'costs' ? 'Category' : 'Source', 'source', [['', tab === 'costs' ? 'All Categories' : 'All Sources'], ...(tab === 'costs' ? [...place.keys()] : uniq(all.map((r) => r.source)).filter(Boolean).sort()).map((x) => [x, x])])}
-      ${second && choose('Exit Strategy', 'pick', [['', 'All Exits'], ...uniq([...dropdown(s.settings, s.raw.revenues, 'exit'), ...all.map((r) => r[second])]).filter(Boolean).map((x) => [x, x])])}
+      ${second && choose('Exit Strategy', 'pick', [['', 'All Exits'], ...uniq([...exitChoices(s.settings, s.raw.revenues), ...all.map((r) => r[second])]).filter(Boolean).map((x) => [x, x])])}
       <input class="find" type="search" value=${f.q} placeholder="Search…" aria-label="Search" onInput=${(e) => filter('q')(e.target.value)} /><span class="grow"></span>
       ${chosen.length > 0 && html`<${Btn} kind="danger" icon="trash" onClick=${() => del(chosen)}>Delete ${plural(chosen.length, 'Row')}<//>`}
       ${monthsHere.length > 1 && !filtering && !f.month && html`<${Btn} icon="down" onClick=${() => setOpen(monthsHere)}>Open All<//><${Btn} icon="up" onClick=${() => setOpen([])}>Close All<//>`}
@@ -157,7 +159,7 @@ export function RowsPage({ tab }) {
     ${can && all.length > 0 && html`<${Note}>Click a month to open or close it. Click any cell to change it: it saves when you press Enter or click away.${early ? ` ${plural(early, 'row')} before the start date (${day(ds.start)}) aren't counted anywhere.` : ''}<//>`}
     ${!rows.length ? html`<${Empty}>${all.length ? 'Nothing matches those filters.' : `No ${T.label.toLowerCase()} yet. ${can ? 'Add one, or upload a file.' : ''}`}<//>` : html`<div class="tw"><table class=${`sheet rows ${tab}`}><thead><tr>${can && html`<th class="tick"></th>`}${T.fields.map((x) => html`<th key=${x.key} aria-sort=${sort[0] === x.key ? (sort[1] > 0 ? 'ascending' : 'descending') : undefined}><button type="button" onClick=${() => setSort(([k, d]) => [x.key, k === x.key ? -d : x.type === 'pick' || x.type === 'text' ? 1 : -1])}>${x.shown || x.label}${sort[0] === x.key ? (sort[1] > 0 ? ' ↑' : ' ↓') : ''}</button></th>`)}${can && html`<th></th>`}</tr></thead>
       ${groups.map(([m, g]) => { const on = isOpen(m); return html`<tbody key=${m}><tr class=${`month ${on ? 'open' : ''}`}><td colspan=${cols}><div class="monthbar">${can && on ? html`<input type="checkbox" aria-label=${`Select ${monthLabel(m)}`} checked=${g.every((r) => marked.has(r.id))} onChange=${(e) => mark(g, e.target.checked)} />` : html`<span class="nobox"></span>`}<button type="button" class="monthbtn" aria-expanded=${String(on)} disabled=${filtering} onClick=${() => toggle(m)}><${Icon} name=${on ? 'up' : 'down'} size=${18} /><b>${monthLabel(m)}</b><span>${tab === 'revenues' ? plural(g.length, 'deal') : `${num(uniq(g.map((r) => r.source)).length)} ${uniq(g.map((r) => r.source)).length === 1 ? 'category' : 'categories'}`}</span><span class="sub">${about(g)}</span><strong>${money(sum(g, (r) => r[T.amount] || 0))}</strong></button></div></td></tr>
-        ${on && g.map((r) => html`<tr key=${r.id} class=${marked.has(r.id) ? 'on' : ''}>${can && html`<td class="tick"><input type="checkbox" aria-label="Select row" checked=${marked.has(r.id)} onChange=${(e) => mark([r], e.target.checked)} /></td>`}${T.fields.map((x) => html`<td key=${x.key} data-l=${x.shown || x.label}>${can ? html`<${Cell} ...${{ tab, f: x, row: r }} names=${names[x.key]} />` : look(x, r[x.key]) || '—'}</td>`)}
+        ${on && g.map((r) => html`<tr key=${r.id} class=${marked.has(r.id) ? 'on' : ''}>${can && html`<td class="tick"><input type="checkbox" aria-label="Select row" checked=${marked.has(r.id)} onChange=${(e) => mark([r], e.target.checked)} /></td>`}${T.fields.map((x) => html`<td key=${x.key} data-l=${x.shown || x.label}>${can ? html`<${Cell} ...${{ tab, f: x, row: r }} names=${names[x.key]} as=${x.key === 'exit' ? parts.get(r) : undefined} />` : look(x, (x.key === 'exit' && parts.get(r)) || r[x.key]) || '—'}</td>`)}
           ${can && html`<td class="tools"><button type="button" title="Open" aria-label="Open row" onClick=${() => setWin({ k: 'row', row: r })}><${Icon} name="edit" size=${16} /></button><button type="button" title="Delete" aria-label="Delete row" onClick=${() => del([r])}><${Icon} name="trash" size=${16} /></button></td>`}</tr>`)}</tbody>`; })}</table></div>`}
     ${win?.k === 'row' && html`<${RowDialog} tab=${tab} row=${win.row} onDelete=${(r) => del([r])} onClose=${() => setWin(null)} />`}${win?.k === 'month' && html`<${MonthDialog} onClose=${() => setWin(null)} />`}${win?.k === 'order' && html`<${OrderDialog} onClose=${() => setWin(null)} />`}${win?.k === 'upload' && html`<${UploadDialog} tab=${tab} onClose=${() => setWin(null)} />`}`;
 }

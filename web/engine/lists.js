@@ -3,11 +3,13 @@ import { KNOWN_EXITS } from './config.js';
 import { uniq } from './core.js';
 
 export const DROPDOWNS = { acq: 'ACQ', fus: 'FUS', dispo: 'DISPO', dispo_lm: 'DISPO LM', agent: 'AGENT', exit: 'Exit Strategy' };
+/** What the app's own Fix & Flip is called now (it can be renamed in Settings), and its two parts (engine/flips.js). */
+export const PARTS = ['Purchase', 'Sale'], flipName = (st) => (st.renames || []).reduce((n, r) => (r.kind === 'exit' && r.from === n ? r.to : n), 'Fix & Flip'), flipParts = (st) => PARTS.map((p) => `${flipName(st)} ${p}`);
 const abc = (xs) => [...xs].sort((a, b) => a.localeCompare(b));
 /** What a Revenues dropdown offers: the list kept in Settings, or every name in use until someone changes it. */
 export function dropdown(st, revenues, key) {
   if (st.dropdowns[key]) return st.dropdowns[key];
-  const used = uniq(revenues.map((r) => r[key])).filter(Boolean); return key === 'exit' ? [...KNOWN_EXITS, ...abc(used.filter((x) => !KNOWN_EXITS.includes(x)))] : abc(used);
+  const used = uniq(revenues.map((r) => r[key])).filter((x) => x && !(key === 'exit' && flipParts(st).includes(x))); return key === 'exit' ? [...KNOWN_EXITS, ...abc(used.filter((x) => !KNOWN_EXITS.includes(x)))] : abc(used);
 }
 export const checkDropdowns = (v, names) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, xs]) => Object.hasOwn(DROPDOWNS, k) && names(xs));
 

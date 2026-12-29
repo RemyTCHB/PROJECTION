@@ -50,10 +50,20 @@ function listen() {
   stopAll(); const { reads, any } = store.perms;
   for (const t of tables) if (reads[t]) stops.push(listenRows(t)); else { store.raw = { ...store.raw, [t]: [] }; store.ready[t] = false; }
   if (any) {
-    stops.push(fb.onSnapshot(fb.doc(base, 'settings/app'), (d) => { store.settings = { ...DEFAULT_SETTINGS, ...d.data() }; store.ready.settings = true; changed(); }, trouble));
+    stops.push(fb.onSnapshot(fb.doc(base, 'settings/app'), (d) => { store.settings = { ...DEFAULT_SETTINGS, ...d.data(), ...Object.fromEntries(Object.entries(waiting).map(([k, x]) => [k, x.value])) }; store.ready.settings = true; changed(); }, trouble));
     stops.push(fb.onSnapshot(fb.collection(base, 'presence'), (s) => { store.presence = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); changed(); }, trouble));
   }
   if (reads.projections) stops.push(fb.onSnapshot(fb.collection(base, 'projections'), (s) => { store.projections = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); store.ready.projections = true; changed(); }, trouble)); else store.projections = {};
+}
+
+// ---------- settings changed here and still on their way: they win over what the server last sent
+const waiting = {}; let queue = Promise.resolve(), turn = 0;
+/** Save settings. They show at once, and quick changes one after another build on each other and arrive in order. */
+export function saveSettings(changes) {
+  const was = store.settings, id = (turn += 1), keys = Object.keys(changes), done = () => { for (const k of keys) if (waiting[k]?.id === id) delete waiting[k]; };
+  for (const k of keys) waiting[k] = { id, value: changes[k] }; store.settings = { ...was, ...changes }; changed();
+  const sent = queue.then(() => api('settings', { changes })).then(done, (e) => { done(); store.settings = { ...store.settings, ...Object.fromEntries(keys.filter((k) => !waiting[k]).map((k) => [k, was[k]])) }; changed(); throw e; });
+  queue = sent.catch(() => {}); return sent;
 }
 
 // ---------- the API
