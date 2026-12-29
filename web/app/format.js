@@ -17,3 +17,8 @@ export const easternDay = (ms) => ISO.format(ms);
 const CLOCK = ET({ weekday: 'short', month: '2-digit', day: '2-digit', year: 'numeric' }), TIME = ET({ hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
 export const clock = (ms) => [CLOCK.format(ms).replace(',', ''), TIME.format(ms)];
 export const ago = (ms, now) => { const m = Math.round((now - ms) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+/** 'Sat, Dec 26, 2026 at 10:28 AM' from a KPI's date ('2026-12-26T10:28:25', or just the day). */
+export function when(d) {
+  if (!d) return '—'; const u = new Date(`${d.length > 10 ? d : `${d}T12:00:00`}Z`), day = u.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  return d.length > 10 ? `${day} at ${u.toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' })}` : day;
+}

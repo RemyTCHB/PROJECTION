@@ -85,14 +85,14 @@ const norm = (h) => h.replace(/\s+/g, ' ').trim().toLowerCase();
 /** Read a table's CSV: {rows, errors, ignored, missing}. Name and phone columns are never looked at. */
 export async function readUpload(tab, text) {
   const T = TABLES[tab], [head = [], ...body] = parseCsv(text), cols = head.map(norm), at = Object.fromEntries(T.fields.map((f) => [f.key, cols.findIndex((c) => c === norm(f.label) || c === f.key || (f.shown && c === norm(f.shown)))]));
-  const linkAt = T.link ? cols.indexOf(norm(T.link)) : -1, used = new Set([...Object.values(at), linkAt]), rows = [], errors = [];
+  const linkAt = T.link ? cols.indexOf(norm(T.link)) : -1, keyAt = T.link ? cols.indexOf('lead key') : -1, used = new Set([...Object.values(at), linkAt, keyAt]), rows = [], errors = [];
   const missing = T.fields.filter((f) => at[f.key] < 0 && (f.required || (tab === 'kpis' && ['date', 'created'].includes(f.key)))).map((f) => f.label);
   if (!missing.length) for (const [i, cells] of body.entries()) {
     const { row, errors: bad } = cleanRow(tab, Object.fromEntries(T.fields.map((f) => [f.key, at[f.key] < 0 ? '' : cells[at[f.key]]])));
-    if (linkAt >= 0) row.lk = await leadKey(cells[linkAt]);
+    if (linkAt >= 0) row.lk = await leadKey(cells[linkAt]); else if (keyAt >= 0 && /^[0-9a-f]{16}$/.test(cells[keyAt] || '')) row.lk = cells[keyAt];
     if (Object.keys(bad).length) errors.push([i + 2, Object.values(bad).join(' ')]); else rows.push(row);
   }
-  return { rows, errors, missing, ignored: head.filter((h, i) => h.trim() && !used.has(i)) };
+  return { rows, errors, missing, linked: linkAt >= 0 || keyAt >= 0, ignored: head.filter((h, i) => h.trim() && !used.has(i)) };
 }
 /** The order cost categories show in, every month and in Post A Month. */
 function OrderDialog({ onClose }) {
@@ -118,6 +118,8 @@ function UploadDialog({ tab, onClose }) {
           ${got.errors.length > 0 && html`<${Box} kind="warn"><b>${plural(got.errors.length, 'row')} can't be added:</b><ul>${got.errors.slice(0, 12).map(([n, m]) => html`<li>Row ${n}: ${m}</li>`)}</ul>${got.errors.length > 12 ? `and ${got.errors.length - 12} more. ` : ''}Fix them in the file and upload it again; the rows already added are skipped.<//>`}`}<//>`;
 }
 
+/** Rows as CSV text a spreadsheet opens safely. `extra`: more columns, [[header, row => value]]. */
+export const toCsv = (T, rows, extra = []) => [[...T.fields.map((x) => x.label), ...extra.map(([h]) => h)], ...rows.map((r) => [...T.fields.map((x) => (x.type === 'date' ? (r[x.key] || '').replace('T', ' ') : r[x.key] ?? '')), ...extra.map(([, f]) => f(r) || '')])].map((r) => r.map((c) => { const t = String(c), safe = typeof c === 'string' && /^[=+\-@\t]/.test(t) ? `'${t}` : t; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; }).join(',')).join('\r\n');
 /** The buttons used less often, behind one. */
 function More({ items }) {
   const [open, set] = useState(false), ref = useAway(open, () => set(false)); if (!items.length) return null;
@@ -141,7 +143,7 @@ export function RowsPage({ tab }) {
     try { const gone = []; for (let i = 0; i < list.length; i += 400) gone.push(...(await api('rows', { tab, action: 'delete', rows: list.slice(i, i + 400).map(({ id, v }) => ({ id, v })) })).rows); setMarked(new Set());
       toast(`${plural(gone.length, 'row')} deleted`, { action: 'Undo', ms: 9000, onAction: async () => { try { for (let i = 0; i < gone.length; i += 400) await api('rows', { tab, action: 'restore', rows: gone.slice(i, i + 400) }); } catch (e) { refused(e); } } }); } catch (e) { refused(e); }
   };
-  const csv = () => downloadFile(`${tab}-${ds.today}.csv`, [T.fields.map((x) => x.label), ...groups.flatMap(([, g]) => g).map((r) => T.fields.map((x) => (x.type === 'date' ? r[x.key].replace('T', ' ') : r[x.key] ?? '')))].map((r) => r.map((c) => { const t = String(c), safe = typeof c === 'string' && /^[=+\-@\t]/.test(t) ? `'${t}` : t; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; }).join(',')).join('\r\n'), 'text/csv');
+  const csv = () => downloadFile(`${tab}-${ds.today}.csv`, toCsv(T, groups.flatMap(([, g]) => g)), 'text/csv');
   const cols = T.fields.length + (can ? 2 : 0), about = (g) => (tab === 'costs' ? `Marketing ${money(sum(g.filter((r) => !non.has(r.source)), (r) => r.cost || 0))} · Non-Marketing ${money(sum(g.filter((r) => non.has(r.source)), (r) => r.cost || 0))}` : `Average ${money(sum(g, (r) => r.revenue || 0) / g.length)}`);
   const over = f.month ? 1 : Math.max(1, monthsHere.length), span = f.month ? monthLabel(f.month) : monthsHere.length > 1 ? `${monthLabel(monthsHere.at(-1))} – ${monthLabel(monthsHere[0])}` : monthsHere[0] ? monthLabel(monthsHere[0]) : '', perMonth = `Over ${plural(over, 'month')}`, mkt = sum(rows.filter((r) => !non.has(r.source)), (r) => r[T.amount] || 0), top = rows.reduce((x, r) => ((r[T.amount] || 0) > (x?.[T.amount] || 0) ? r : x), null);
   const tiles = tab === 'costs' ? [['Categories', num(uniq(rows.map((r) => r.source)).length), plural(rows.length, 'cost')], ['Total', money(total), span], ['Average Month', money(total / over), perMonth], ['Average Marketing', money(mkt / over), 'A month'], ['Average Non-Marketing', money((total - mkt) / over), 'A month']]

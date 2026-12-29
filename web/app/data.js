@@ -21,6 +21,9 @@ export const now = () => Date.now() + store.offset;
 
 let auth, base, emulators = false;
 const tables = ['costs', 'revenues', 'kpis'];
+/** KPIs are many, so they are only fetched once a page needs them. */
+let wantKpis = false;
+export function needKpis() { if (wantKpis) return; wantKpis = true; if (store.perms?.reads.kpis && !store.ready.kpis) stops.push(listenRows('kpis')); }
 
 // ---------- the dataset every page reads, rebuilt when rows, settings or the day change
 let built = null, builtOn = [];
@@ -29,7 +32,7 @@ export function dataset() {
   if (!built || on.some((x, i) => x !== builtOn[i])) { built = buildDataset(store.raw, store.settings, on[4]); builtOn = on; }
   return built;
 }
-export const dataReady = () => store.perms && store.ready.settings && [...tables, 'projections'].every((t) => !store.perms.reads[t] || store.ready[t]);
+export const dataReady = (page) => store.perms && store.ready.settings && [...tables, 'projections'].every((t) => (t === 'kpis' && page !== 'pta') || !store.perms.reads[t] || store.ready[t]);
 
 // ---------- live listeners, one set per permission
 let stops = [];
@@ -48,7 +51,7 @@ let retry = 0;
 function trouble(e) { console.error('listener', e.code); clearTimeout(retry); retry = setTimeout(checkIn, 1500, true); }
 function listen() {
   stopAll(); const { reads, any } = store.perms;
-  for (const t of tables) if (reads[t]) stops.push(listenRows(t)); else { store.raw = { ...store.raw, [t]: [] }; store.ready[t] = false; }
+  for (const t of tables) if (reads[t] && (t !== 'kpis' || wantKpis)) stops.push(listenRows(t)); else { store.raw = { ...store.raw, [t]: [] }; store.ready[t] = false; }
   if (any) {
     stops.push(fb.onSnapshot(fb.doc(base, 'settings/app'), (d) => { store.settings = { ...DEFAULT_SETTINGS, ...d.data(), ...Object.fromEntries(Object.entries(waiting).map(([k, x]) => [k, x.value])) }; store.ready.settings = true; changed(); }, trouble));
     stops.push(fb.onSnapshot(fb.collection(base, 'presence'), (s) => { store.presence = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); changed(); }, trouble));

@@ -3,12 +3,12 @@
 
 // Pages put away by the owner (2026-12-26, Backtest 2026-12-27): nobody can open them and their data isn't sent, but it
 // stays in the database. To bring one back, take its key out of ARCHIVED.
-export const ARCHIVED = ['kpis', 'pta', 'funnel', 'backtest'];
+export const ARCHIVED = ['kpis', 'funnel', 'backtest'];
 // Being built: access can be set up already, but the page isn't there and none of its data is sent yet.
-export const SOON = ['pta'];
+export const SOON = [];
 const ALL_PAGES = {
   projections: { label: 'Projections', levels: ['none', 'view', 'edit'], money: true, help: 'Plans, with every cost and profit in them' },
-  pta: { label: 'PTA', levels: ['none', 'view', 'edit'], help: 'Team goals and results' },
+  pta: { label: 'PTA', levels: ['none', 'view', 'edit'], help: 'How the team did, with revenue. Edit also imports KPIs' },
   costs: { label: 'Costs', levels: ['none', 'view', 'edit'], money: true, help: 'Marketing and non-marketing costs' },
   revenues: { label: 'Revenues', levels: ['none', 'view', 'edit'], help: 'Every deal and its revenue' },
   kpis: { label: 'KPIs', levels: ['none', 'view', 'edit'] },
@@ -53,6 +53,7 @@ export function membersOf(config) {
 export function permsFor(config, { email, owner = false }) {
   const p = owner ? { ...FULL } : { ...(membersOf(config).find((m) => m.email === email)?.grant || NONE) };
   for (const k of ARCHIVED) if (!SOON.includes(k)) p[k] = 'none';
+  if (p.pta === 'edit') p.kpis = 'edit';  // KPIs have no page of their own: whoever can edit the PTA imports them
   p.money = Object.keys(PAGES).some((k) => PAGES[k].money && p[k] !== 'none');  // sees costs and profit somewhere
   const any = (...ks) => ks.some((k) => p[k] !== 'none' && !SOON.includes(k));
   p.reads = {

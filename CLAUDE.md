@@ -112,7 +112,7 @@ sync when a rule changes.
 - The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
 - Members are added by hand on Team Members (owner, 2026-12-27; `web/app/team.js`, `engine/access.js`): each page is Hidden, View or Edit per person
   (owner, 2026-12-29), with starting points, plus Manage Team Members. `SOON` pages can be given before they are built. No Hub, no roles. The owner is `OWNER_EMAILS` in Vercel. Setup: `web/SETUP.md`.
-- Top tabs are Projections, Costs, Revenues only; Data Quality, Settings, Team Members, Change History and Help are in the photo menu.
+- Top tabs are Projections, Costs, Revenues, PTA only; Data Quality, Settings, Team Members, Change History and Help are in the photo menu.
 - Every source, exit and cost line has a color (`engine/colors.js`: suggestions, overridden by the `colors` setting); show names with `Chip` so a change
   reaches everywhere. Settings has one Sources list with an active switch per row (inactive = `inactive_sources` plus any other source in the data) and Download Backup; no load, import or clear.
 - Rename (Settings; `engine/rename.js`, `/api/rename`) changes a source or cost category, an exit strategy, or a person (every role on
@@ -136,7 +136,13 @@ sync when a rule changes.
   every new table cell a `data-l` label; a browser test checks every page at seven widths). Dates use `DateField` (glass calendar).
 - Data Quality (`web/engine/quality.js`): every check carries its own fix, or "It's Right" (kept in the `quality_done` setting).
 - Help is `web/app/help.js`; its worked example is tested. Keep it in step with any change to how projecting works.
-- KPIs, PTA, Funnel and Backtest are put away (owner, 2026-12-26/27: the first three will live in another app): `ARCHIVED` in `web/engine/access.js`. Their code and data
-  stay; nothing in this app may depend on KPIs. The tool is costs, revenues and projections only.
+- KPIs (as a page), Funnel and Backtest are put away (owner, 2026-12-26/27): `ARCHIVED` in `web/engine/access.js`; their code and data stay. Projections, Costs and
+  Revenues must not depend on KPIs.
+- **PTA** is back (owner, 2026-12-29; `engine/team.js`, `app/pta.js`, `app/charts.js`): Overview, Trends, Scorecards, Who Works Together, One Person. Counts come from KPIs,
+  deals and revenue from Revenues. A deal with no FUS had no FUS on it. ACQ share = of all revenue; FUS share = of deals that have a FUS; the two are never added.
+  "Share In %" must show no dollars anywhere on the page. AI agents are one group, unranked, never part of the team average. Everyone with PTA access sees everything.
+  The header shows the last KPI triggered. `engine/pta.js` is the old leaderboard, kept for the parity test only.
+- KPI import (`engine/kpis.js`, `app/kpis.js`; Settings and the PTA page; needs Edit on the PTA): adds new rows, updates changed leads, skips the rest; blanks never wipe data.
+  KPI rows are only read once a page that needs them is opened (`needKpis`).
 - Vercel (root directory `web`) deploys from the default branch.
 - The repository is public: no real names, emails, rows or keys in `web/`; tests and screenshots use made-up data.

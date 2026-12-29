@@ -60,12 +60,12 @@ test('two people editing the same row at once: one wins, one is told', async () 
   const s = (await Promise.all([1, 2].map((n) => call([MGR, OWNER][n - 1], 'rows', { tab: 'costs', action: 'save', rows: [{ ...r, cost: n }] })))).map((x) => x.status).sort();
   assert.deepEqual(s, [200, 409]);
 });
-test('uploads: undo keeps rows edited since; put-away pages are closed', async () => {
+test('uploads: undo keeps rows edited since; KPIs save for whoever edits the PTA', async () => {
   const up = { ...deal, date: '2026-05-09', address: '9 Oak Street', phone: '555-0100' };
   const u = await call(MGR, 'rows', { tab: 'revenues', action: 'save', batch: 'batch00001', rows: [up, { ...up, exit: 'Novation' }] }); assert.equal(u.rows.length, 2); assert.ok(!('phone' in u.rows[0]));
   await call(MGR, 'rows', { tab: 'revenues', action: 'save', rows: [{ ...u.rows[0], revenue: 5 }] });
   const un = await call(MGR, 'rows', { tab: 'revenues', action: 'undo_upload', batch: 'batch00001' }); assert.deepEqual([un.deleted, un.kept], [1, 1]);
-  await db().doc('kpis/2026-05').set({ rows: {} }); assert.equal(await read(OWNER, 'kpis/2026-05'), 403); assert.equal((await call(OWNER, 'rows', { tab: 'kpis', action: 'save', rows: [{ kpi: 'Lead', created: '2026-05-01' }] })).status, 403);
+  await db().doc('kpis/2026-05').set({ rows: {} }); await call(OWNER, 'session'); assert.equal(await read(OWNER, 'kpis/2026-05'), 200); assert.equal((await call(OWNER, 'rows', { tab: 'kpis', action: 'save', rows: [{ kpi: 'Lead', created: '2026-05-01' }] })).status, 200);
 });
 test('a full document continues in a second one', async () => {
   const many = Array.from({ length: 500 }, (_, i) => ({ ...deal, date: '2027-06-02', address: `${i} Elm St` }));

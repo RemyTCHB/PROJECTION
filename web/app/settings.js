@@ -8,6 +8,7 @@ import { parseDate } from '../engine/rows.js';
 import { useState } from '../vendor/ui.js';
 import { api, dataset, fetchDocs, saveSettings, store, useStore } from './data.js';
 import { Box, Btn, Chip, ColorPick, DateField, Dialog, Note, NumCell, Pick, SortList, Tabs, Title, ask, downloadFile, html, moved, toast } from './ui.js';
+import { KpiData } from './kpis.js';
 import { day, num, plural } from './format.js';
 
 const put = (changes) => saveSettings(changes).then(() => toast('Saved'), (e) => toast(e.message, { ms: 7000 }));
@@ -66,6 +67,7 @@ export function Settings() {
       <div class="card"><h3>Non-Marketing Costs</h3><${Note}>Every other cost counts as marketing. A month is complete only once its payroll categories are in.<//>${sortable(can, st.non_marketing.map((x) => [x, html`<${ColorPick} kind="source" name=${x} disabled=${!can} onPick=${paint('source', x)} /><${Chip} name=${x} /><span class="tail">${rename(x)}<label class="check1line"><input type="checkbox" checked=${st.payroll.includes(x)} onChange=${(e) => save({ payroll: e.target.checked ? [...st.payroll, x] : st.payroll.filter((v) => v !== x) })} /> Payroll</label>${small('Remove', () => save({ non_marketing: st.non_marketing.filter((v) => v !== x), payroll: st.payroll.filter((v) => v !== x) }), true)}</span>`]), (i, j) => save({ non_marketing: moved(st.non_marketing, i, j) }))}
         ${can && html`<${AddName} label="Add a cost category" kind="source" options=${costNames} onAdd=${(x) => save({ non_marketing: uniq([...st.non_marketing, x]), active_sources: active.filter((v) => v !== x), inactive_sources: st.inactive_sources.filter((v) => v !== x) })} />`}</div></div>
     <${Dropdowns} ...${{ can, rename }} />
+    ${s.perms.reads.kpis && html`<${KpiData} />`}
     <div class="card general"><div class="ctls"><label class="ctl"><span class="lbl">Start Date</span><${DateField} disabled=${!can} value=${start ?? day(st.start_date)} onChange=${(v, picked) => (picked ? setDay(v) : setStart(v))} onBlur=${() => start !== null && setDay(start)} /><small>Nothing before it is used anywhere.</small></label>
       <label class="ctl"><span class="lbl">Growth Limit (× Best Quarter)</span><${NumCell} value=${st.scale_cap} show=${(v) => num(v, 2)} disabled=${!can} onEdit=${(v) => save({ scale_cap: v })} label="Growth limit" /><small>The most Close The Gap grows a source's spend.</small></label>
       ${s.perms.reads.costs && s.perms.reads.projections && html`<div class="ctl backup"><span class="lbl">Backup</span><${Btn} icon="download" onClick=${backup}>Download Backup<//><small>Every cost, deal, setting and plan in one file.</small></div>`}</div></div>`;
