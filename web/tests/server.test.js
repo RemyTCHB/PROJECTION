@@ -99,6 +99,7 @@ test('projections: versions, conflicts, import', async () => {
   assert.equal((await call(MGR, 'projection', { action: 'import', data: { projection_revisions: [{ payload: { ...p, quarter_id: '2026-Q1' }, note: 'Original' }] } })).saved[0].version, 1);
   assert.equal(await read(LEAD, 'projections/2026-Q4'), 403);
   const plan = { v: 2, quarter_id: '2027-Q1', base: { from: '2026-10', to: '2026-11' }, target: { kind: 'profit', value: 5 }, sources: [{ source: 'A', kind: 'marketing', cpd: 10, deals: [1, 0, 0], spend: [10, 0, 0], exits: [{ exit: 'Wholesale', deals: 1, avg: 5 }], locked: false }], non: [], fixed: [] };
+  const off = { ...plan, sources: [{ ...plan.sources[0], total: { deals: 1, spend: 500 }, even: { deals: true, spend: false } }] }, no = await call(MGR, 'projection', { action: 'save', payload: off, base: 0 }); assert.equal(no.status, 400); assert.match(no.error, /months/);  // months and quarter must match
   assert.equal((await call(MGR, 'projection', { action: 'save', payload: plan, base: 0 })).version, 1); assert.equal((await call(MGR, 'projection', { action: 'save', payload: { ...plan, sources: [{ ...plan.sources[0], deals: [1.5, 0, 0] }] }, base: 1 })).status, 400);
 });
 test('a rename reaches every row, setting and saved plan; a name in use is refused; it can be taken back', async () => {
@@ -118,6 +119,7 @@ test('a rename reaches every row, setting and saved plan; a name in use is refus
 test('settings are checked', async () => {
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 2, active_sources: ['PPC A'] } })).status, 200);
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 'big' } })).status, 400); assert.equal((await call(MGR, 'settings', { changes: { other: 1 } })).status, 400);
+  assert.equal((await call(MGR, 'settings', { changes: { cost_order: ['A', 'B'], cost_type: { A: 'fixed' }, dropdowns: { acq: ['Bo'], exit: [] } } })).status, 200); for (const changes of [{ cost_type: { A: 'free' } }, { dropdowns: { other: [] } }, { dropdowns: { acq: ['A', 'A'] } }, { cost_order: 'A' }]) assert.equal((await call(MGR, 'settings', { changes })).status, 400);
 });
 test('colors and source lists: checked, and replaced whole', async () => {
   const set = (changes) => call(MGR, 'settings', { changes }), now = async () => (await db().doc('settings/app').get()).data();

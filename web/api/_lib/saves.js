@@ -2,7 +2,8 @@
 import { DEFAULT_SETTINGS, LOOKBACKS } from '../../engine/config.js';
 import { cleanGrant, isEmail, membersOf, permsFor } from '../../engine/access.js';
 import { checkColors } from '../../engine/colors.js';
-import { normalizeAny } from '../../engine/planner.js';
+import { checkCostType, checkDropdowns } from '../../engine/lists.js';
+import { mismatches, normalizeAny } from '../../engine/planner.js';
 import { badName, planHas, renamePlan, renameSettings, settingsHave } from '../../engine/rename.js';
 import { pack, parseDate, unpack } from '../../engine/rows.js';
 import { FieldPath, accessDoc, aliasOf, audit, companyDomains, companyEmail, db, isOwner, ownerEmails, refuse, resolve } from './base.js';
@@ -23,7 +24,8 @@ export async function projection(who, input) {
   if (who.perms.projections !== 'edit') refuse(403, "You can't change projections.");
   if (input.action === 'save') {
     if (!Number.isInteger(input.base)) refuse(400, 'Missing the version you started from.');
-    const p = payload(input.payload); return { quarter: p.quarter_id, version: await addVersion(who, p, input.note, input.force === true ? null : input.base) };
+    const p = payload(input.payload); if (p.v === 2 && mismatches(p).length) refuse(400, "The months don't add up to the quarter yet. Match them, then save.");
+    return { quarter: p.quarter_id, version: await addVersion(who, p, input.note, input.force === true ? null : input.base) };
   }
   if (input.action === 'import') {  // a backup of either app: every version is checked before anything is saved
     const list = input.data?.projection_revisions; if (!Array.isArray(list) || !list.length || list.length > 300) refuse(400, 'No projections in that file.');
@@ -37,7 +39,7 @@ export async function projection(who, input) {
 const names = (v) => Array.isArray(v) && v.length <= 200 && v.every((s) => typeof s === 'string' && s && s.length <= 200) && new Set(v).size === v.length;
 const between = (a, b) => (v) => typeof v === 'number' && v >= a && v <= b;
 const CHECK = {
-  inactive_sources: names, colors: checkColors,
+  inactive_sources: names, cost_order: names, cost_type: checkCostType, dropdowns: (v) => checkDropdowns(v, names), colors: checkColors,
   start_date: (v) => /^\d{4}-\d\d-\d\d$/.test(v) && Boolean(parseDate(v)), non_marketing: names, payroll: names, active_sources: names, pct_base_excluded_exits: names,
   low_conf_min_leads: between(0, 1e5), low_conf_min_deals: between(0, 1e4), scale_cap: between(1, 100), cohort_immature_months: between(0, 24),
   quality_done: (v) => Array.isArray(v) && v.length <= 3000 && v.every((s) => typeof s === 'string' && s && s.length <= 300) && new Set(v).size === v.length,

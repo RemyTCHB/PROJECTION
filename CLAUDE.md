@@ -117,12 +117,15 @@ sync when a rule changes.
   reaches everywhere. Settings lists active and inactive sources (`inactive_sources` plus any other source in the data) and Download Backup; no load, import or clear.
 - Rename (Settings; `engine/rename.js`, `/api/rename`) changes a source or cost line in every row, setting and saved plan version in one transaction; a name
   in use is refused (never merged). The `renames` setting lets unsaved drafts in browsers follow. Exits can't be renamed there.
-- Projections is a live planner (owner, 2026-12-26; `web/engine/planner.js`, `web/app/projections.js`): one plan per quarter kept by month (whole
-  deals and spend per month; quarter = its months). Always true: spend = deals × cost per deal, revenue = deals × average deal. It replaces the
-  one-driver-per-source model, Apply Changes and the profit-target plans above; those stay only to open older saves (`fromClassic`), for the
-  Backtest and for the parity tests. The base is any run of finished months (default: the finished months of the quarter before), scaled to a
-  full quarter. Sources with no current spend are planned in Follow Up, except ones that never cost anything (SELF GEN, Referral).
-  Check The Base flags one-time deals and costs, each with a one-click fix; nothing is changed silently.
+- Projections is a live planner (`web/engine/planner.js`, `web/app/projections.js`): one plan per quarter. Rules (owner, 2026-12-28), which replace the
+  one-driver-per-source model, Apply Changes and the profit-target plans above (those stay only to open older saves (`fromClassic`), Backtest and parity tests):
+  - A typed number is never changed by another one. `hints` shows what the other would usually be (usual cost per deal, usual average deal); a click takes it.
+    Deals are whole. Cost / Deal shown = spend ÷ deals; typing it sets the spend. Typed revenue keeps the deals and moves the average.
+  - The quarter has its own totals; months split them evenly until a month is typed. `mismatches` must be empty to save (page and server check it).
+  - A new plan is the base (any run of finished months, scaled to a quarter). Every active source has a row; Follow Up = every inactive source, no cost.
+  - `isFixedCost` (setting `cost_type`; SEO sources start fixed): no spend hint, and Close The Gap leaves it alone.
+  - Opens on the newest saved plan from the current quarter on; quarters are grouped by year. Check The Base flags one-time deals and costs, each with a fix.
+- `engine/lists.js`: `cost_order` (cost lines, same order every month), `dropdowns` (Revenues names offered; removing never changes a deal; an unlisted name asks first).
 - Tables are centred and never scroll sideways (owner, 2026-12-27): cards take over on small screens (`data-w`, end of `web/css/app.css`; give
   every new table cell a `data-l` label; a browser test checks every page at seven widths). Dates use `DateField` (glass calendar).
 - Data Quality (`web/engine/quality.js`): every check carries its own fix, or "It's Right" (kept in the `quality_done` setting).

@@ -14,6 +14,9 @@ export const DEFAULT_SETTINGS = {
   lookback_default: 'last_quarter',
   cohort_immature_months: 2,
   inactive_sources: [],  // named as inactive in Settings; any other source that isn't active counts as inactive too
+  cost_order: [],  // cost lines in the order they show in every month (engine/lists.js)
+  cost_type: {},  // {source: 'fixed' | 'variable'}; SEO sources are fixed unless this says otherwise
+  dropdowns: {},  // {acq: [names], …} what each Revenues dropdown offers; not set = every name in use
   colors: {},  // picked in Settings; the rest use the suggestions in colors.js
   renames: [],  // [{from, to}] in order, so unsaved plans kept in someone's browser follow too (engine/rename.js)
   quality_done: [],  // Data Quality checks someone said are right
