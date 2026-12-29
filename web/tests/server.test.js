@@ -30,7 +30,7 @@ before(async () => {
 });
 after(() => { server.close(); setTimeout(() => process.exit(), 200).unref(); });
 
-test('only verified company accounts get in', async () => {
+test('only verified accounts of people who were added get in', async () => {
   assert.equal((await call(null, 'session')).status, 401);
   assert.equal((await call('someone@gmail.com', 'session')).status, 403);
   await token('fake@totalchb.com', false); assert.equal((await call('fake@totalchb.com', 'session')).status, 403);
@@ -60,6 +60,17 @@ test('two people editing the same row at once: one wins, one is told', async () 
   const s = (await Promise.all([1, 2].map((n) => call([MGR, OWNER][n - 1], 'rows', { tab: 'costs', action: 'save', rows: [{ ...r, cost: n }] })))).map((x) => x.status).sort();
   assert.deepEqual(s, [200, 409]);
 });
+test('a Gmail address gets in once it is added, however its dots are typed, and is out when removed', async () => {
+  const G = 'jo.field@gmail.com'; assert.equal((await call(G, 'session')).status, 403); assert.equal((await db().doc(`access/${G}`).get()).exists, false);
+  const a = await call(MGR, 'access', { action: 'save', isNew: true, email: 'JoField@gmail.com', name: 'Jo Field', grant: { ...NONE, revenues: 'view' } }); assert.equal(a.status, 200); assert.equal((await call(MGR, 'access', { action: 'save', isNew: true, email: G, name: 'Twice', grant: { ...NONE, revenues: 'view' } })).status, 409);
+  const s = await call(G, 'session'); assert.deepEqual([s.status, s.perms.revenues, s.perms.costs], [200, 'view', 'none']); await db().doc('revenues/2025').set({ rows: {} }); assert.equal(await read(G, 'revenues/2025'), 200); assert.equal(await read(G, 'costs/2026'), 403);
+  assert.equal((await call(MGR, 'access', { action: 'remove', email: 'jofield@gmail.com' })).status, 200); assert.equal(await read(G, 'revenues/2025'), 403); assert.equal((await call(G, 'session')).status, 403); await db().doc('revenues/2025').delete();
+});
+test('goals: saved by whoever edits the PTA, checked, and two people cannot overwrite each other', async () => {
+  const g = { q: '2027-Q1', base: ['2026-07', '2026-11'], rows: [{ role: 'acq', name: 'Rep A', goals: { held: 30, offer: 20, signed: 10, deals: 4 }, months: { deals: [2, 1, 1] }, typed: ['deals'] }] }, save = (who, goals, base) => call(who, 'goals', { goals, base, plan: 4 });
+  assert.equal((await save(LEAD, g, 0)).status, 403); assert.equal((await save(OWNER, { ...g, rows: [{ ...g.rows[0], months: { deals: [2, 2, 1] } }] }, 0)).status, 400); assert.equal((await save(OWNER, g, 0)).v, 1); assert.equal((await save(OWNER, g, 0)).status, 409); assert.equal((await save(OWNER, g, 1)).v, 2);
+  const kept = (await db().doc('settings/app').get()).data().goals['2027-Q1']; assert.deepEqual([kept.plan, kept.rows[0].months.deals], [4, [2, 1, 1]]); assert.equal((await call(OWNER, 'settings', { changes: { goals: {} } })).status, 400);
+});
 test('uploads: undo keeps rows edited since; KPIs save for whoever edits the PTA', async () => {
   const up = { ...deal, date: '2026-05-09', address: '9 Oak Street', phone: '555-0100' };
   const u = await call(MGR, 'rows', { tab: 'revenues', action: 'save', batch: 'batch00001', rows: [up, { ...up, exit: 'Novation' }] }); assert.equal(u.rows.length, 2); assert.ok(!('phone' in u.rows[0]));
@@ -77,7 +88,7 @@ test('team members: added by hand with their access, enforced by the server and 
   const put = (by, email, grant, more = {}) => call(by, 'access', { action: 'save', email, name: 'Some One', grant, isNew: true, ...more });
   assert.equal((await call(LEAD, 'access', { action: 'get' })).status, 403); await call(MEMBER, 'session'); await call(LEAD, 'session');
   const a = await put(MGR, ` ${LEAD.toUpperCase()} `, { ...NONE, revenues: 'edit' }); assert.equal(a.status, 200); assert.deepEqual(a.members.map((m) => m.email), [MGR, LEAD]); assert.equal(a.members[0].grant.manage, true);
-  assert.equal((await put(MGR, LEAD, PRESETS.view.grant)).status, 409); assert.equal((await put(MGR, 'x@gmail.com', PRESETS.view.grant)).status, 400); assert.equal((await put(MGR, 'nope', PRESETS.view.grant)).status, 400); assert.equal((await put(MGR, MEMBER, NONE)).status, 400); assert.equal((await put(MGR, MEMBER, PRESETS.view.grant, { name: ' ' })).status, 400); assert.equal((await put(MGR, OWNER, PRESETS.view.grant)).status, 400);
+  assert.equal((await put(MGR, LEAD, PRESETS.view.grant)).status, 409); assert.equal((await put(MGR, 'x@yahoo.com', PRESETS.view.grant)).status, 400); assert.equal((await put(MGR, 'nope', PRESETS.view.grant)).status, 400); assert.equal((await put(MGR, MEMBER, NONE)).status, 400); assert.equal((await put(MGR, MEMBER, PRESETS.view.grant, { name: ' ' })).status, 400); assert.equal((await put(MGR, OWNER, PRESETS.view.grant)).status, 400);
   assert.equal((await call(LEAD, 'rows', { tab: 'revenues', action: 'save', rows: [deal] })).status, 200); assert.equal((await call(LEAD, 'rows', { tab: 'costs', action: 'save', rows: [cost] })).status, 403);
   assert.equal((await call(LEAD, 'session')).perms.projections, 'none');
   const some = await call(MGR, 'access', { action: 'save', email: MEMBER, name: 'Books', isNew: true, grant: { ...NONE, projections: 'view', costs: 'edit', revenues: 'edit' } }); assert.equal(some.status, 200); assert.equal((await call(MEMBER, 'rows', { tab: 'costs', action: 'save', rows: [{ ...cost, source: 'Books' }] })).status, 200); assert.equal((await call(MEMBER, 'projection', { action: 'save', payload: {}, base: 0 })).status, 403); assert.equal((await call(MEMBER, 'settings', { changes: { scale_cap: 2 } })).status, 403); assert.equal((await call(MGR, 'access', { action: 'remove', email: MEMBER })).status, 200);  // each page on its own

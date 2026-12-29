@@ -111,7 +111,7 @@ sync when a rule changes.
 - 2026 was loaded once from the sheet in December 2026; the sheet is no longer read. KPIs are typed or uploaded for now; GoHighLevel direct comes later (add an endpoint that calls `rows` save).
 - The rules above still hold: `web/engine/` is a port of `projection/` and `web/tests/parity.test.js` keeps them equal.
 - Members are added by hand on Team Members (owner, 2026-12-27; `web/app/team.js`, `engine/access.js`): each page is Hidden, View or Edit per person
-  (owner, 2026-12-29), with starting points, plus Manage Team Members. `SOON` pages can be given before they are built. No Hub, no roles. The owner is `OWNER_EMAILS` in Vercel. Setup: `web/SETUP.md`.
+  (owner, 2026-12-29), with starting points, plus Manage Team Members. `SOON` pages can be given before they are built. Any Gmail address that was added gets in (owner, 2026-12-29), besides company ones (`ALLOWED_DOMAINS`); dots in a Gmail don't matter. No Hub, no roles. The owner is `OWNER_EMAILS` in Vercel. Setup: `web/SETUP.md`.
 - Top tabs are Projections, Costs, Revenues, PTA only; Data Quality, Settings, Team Members, Change History and Help are in the photo menu.
 - Every source, exit and cost line has a color (`engine/colors.js`: suggestions, overridden by the `colors` setting); show names with `Chip` so a change
   reaches everywhere. Settings has one Sources list with an active switch per row (inactive = `inactive_sources` plus any other source in the data) and Download Backup; no load, import or clear.
@@ -142,6 +142,10 @@ sync when a rule changes.
   deals and revenue from Revenues. A deal with no FUS had no FUS on it. ACQ share = of all revenue; FUS share = of deals that have a FUS; the two are never added.
   "Share In %" must show no dollars anywhere on the page. AI agents are one group, unranked, never part of the team average. Everyone with PTA access sees everything.
   The header shows the last KPI triggered. `engine/pta.js` is the old leaderboard, kept for the parity test only.
+  ACQ numbers always read appointments, offers, signed, closed (owner, 2026-12-29), with rejected and cancelled as losses. Ratios are same-period, so they can pass 100%; the page explains why.
+- **Goals** (PTA tab; `engine/goals.js`, `app/goals.js`, `/api/goals`, setting `goals`; needs Edit on the PTA): per quarter, worked back from the saved plan's deals, split by who closed
+  them in the last 5 finished months; the rest follows each person's own rates. Under 3 deals there = newcomer: a tenth of the plan and the others' rates. Whoever did the job in the last 2 months
+  starts with goals. A typed goal is never changed by another, saved goals never change on their own, and months must add up to the quarter to save. No dollars here.
 - KPI import (`engine/kpis.js`, `app/kpis.js`; Settings and the PTA page; needs Edit on the PTA): adds new rows, updates changed leads, skips the rest; blanks never wipe data.
   KPI rows are only read once a page that needs them is opened (`needKpis`).
 - Vercel (root directory `web`) deploys from the default branch.

@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS = {
   dropdowns: {},  // {acq: [names], …} what each Revenues dropdown offers; not set = every name in use
   colors: {},  // picked in Settings; the rest use the suggestions in colors.js
   renames: [],  // [{from, to}] in order, so unsaved plans kept in someone's browser follow too (engine/rename.js)
+  goals: {},  // {quarter: team goals}, saved from the PTA (engine/goals.js)
   quality_done: [],  // Data Quality checks someone said are right
 };
 

@@ -42,7 +42,7 @@ export function renamePlan(p, from, to, kind = 'source') {
 /** Is this name on a list in Settings? */
 export function settingsHave(st, name, kind = 'source', revenues = []) {
   if (kind === 'exit') return exitChoices(st, revenues).includes(name);
-  return kind === 'person' ? PEOPLE.some((k) => st.dropdowns[k]?.includes(name)) : LISTS.some((k) => st[k].includes(name));
+  return kind === 'person' ? Object.values(st.goals || {}).some((g) => g.rows.some((r) => r.name === name)) || PEOPLE.some((k) => st.dropdowns[k]?.includes(name)) : LISTS.some((k) => st[k].includes(name));
 }
 /** The settings that change. A source or exit keeps the color it had. */
 export function renameSettings(st, from, to, kind = 'source', revenues = []) {
@@ -50,7 +50,7 @@ export function renameSettings(st, from, to, kind = 'source', revenues = []) {
   if (kind !== 'person') { out.colors = { ...st.colors, [colorKey(kind, to)]: colorOf(st, kind, from) }; delete out.colors[colorKey(kind, from)]; }
   if (kind === 'exit' && from === flipName(st)) for (const p of PARTS) { out.colors[colorKey(kind, `${to} ${p}`)] = colorOf(st, kind, `${from} ${p}`); delete out.colors[colorKey(kind, `${from} ${p}`)]; }
   if (kind === 'exit') { out.dropdowns = { ...st.dropdowns, exit: swap(dropdown(st, revenues, 'exit'), from, to) }; if (st.pct_base_excluded_exits.includes(from)) out.pct_base_excluded_exits = swap(st.pct_base_excluded_exits, from, to); return out; }
-  if (kind === 'person') { out.dropdowns = Object.fromEntries(Object.entries(st.dropdowns).map(([k, xs]) => [k, k === 'exit' ? xs : swap(xs, from, to)])); return out; }
+  if (kind === 'person') { out.dropdowns = Object.fromEntries(Object.entries(st.dropdowns).map(([k, xs]) => [k, k === 'exit' ? xs : swap(xs, from, to)])); if (Object.values(st.goals || {}).some((g) => g.rows.some((r) => r.name === from))) out.goals = Object.fromEntries(Object.entries(st.goals).map(([q, g]) => [q, { ...g, rows: g.rows.map((r) => (r.name === from ? { ...r, name: to } : r)) }])); return out; }
   for (const k of LISTS) if (st[k].includes(from)) out[k] = swap(st[k], from, to);
   if (st.cost_order.includes(from)) out.cost_order = swap(st.cost_order.filter((s) => s !== to), from, to);
   if (!st.non_marketing.includes(from)) { out.cost_type = { ...st.cost_type, [to]: isFixedCost(st, from) ? 'fixed' : 'variable' }; delete out.cost_type[from]; }

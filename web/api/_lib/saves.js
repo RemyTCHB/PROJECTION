@@ -3,10 +3,11 @@ import { DEFAULT_SETTINGS, LOOKBACKS } from '../../engine/config.js';
 import { cleanGrant, isEmail, membersOf, permsFor } from '../../engine/access.js';
 import { checkColors } from '../../engine/colors.js';
 import { checkCostType, checkDropdowns } from '../../engine/lists.js';
+import { cleanGoals } from '../../engine/goals.js';
 import { mismatches, normalizeAny } from '../../engine/planner.js';
 import { FIELDS, NEEDS, badName, planHas, renamePlan, renameSettings, renamed, settingsHave } from '../../engine/rename.js';
 import { pack, parseDate, unpack } from '../../engine/rows.js';
-import { FieldPath, accessDoc, aliasOf, audit, companyDomains, companyEmail, db, isOwner, ownerEmails, refuse, resolve } from './base.js';
+import { FieldPath, accessDoc, aliasOf, audit, canBeMember, db, isOwner, memberAs, memberDomains, ownerEmails, refuse, resolve } from './base.js';
 
 const payload = (x) => { try { return normalizeAny(x); } catch (e) { return refuse(400, e.message); } };
 async function addVersion(who, p, note, base) {
@@ -58,6 +59,18 @@ export async function settings(who, input) {
   return { ok: true };
 }
 
+/** Team goals for a quarter, kept with the settings but set by whoever can edit the PTA. */
+export async function goals(who, input) {
+  if (who.perms.pta !== 'edit') refuse(403, "You can't change goals.");
+  let g; try { g = cleanGoals(input.goals); } catch (e) { refuse(400, e.message); }
+  const plan = Number.isInteger(input.plan) && input.plan >= 0 ? input.plan : null; if (input.base !== null && !Number.isInteger(input.base)) refuse(400, 'Missing the version you started from.');
+  return db().runTransaction(async (tx) => {
+    const ref = db().doc('settings/app'), all = (await tx.get(ref)).data()?.goals || {}, now = all[g.q]; if (input.base !== null && input.base !== (now?.v || 0)) refuse(409, `${now?.name || 'Someone else'} saved these goals while you were working.`);
+    const next = { ...g, plan, v: (now?.v || 0) + 1, name: who.name, at: Date.now() }; tx.set(ref, { goals: { ...all, [g.q]: next }, updated: next.at }, { mergeFields: ['goals', 'updated'] });
+    audit(tx, who, { tab: 'goals', action: 'save', count: 1, what: `${g.q} goals`, items: '[]' }); return { ok: true, v: next.v };
+  });
+}
+
 /** The fields of a table document whose rows use a name, as an update that gives them the new one. */
 function renamedRows(tab, held, keys, from, to, who, at, kind) {
   const out = [];
@@ -97,15 +110,15 @@ export async function rename(who, input) {
 /** Team Members: the list, adding or changing one person, removing one. Each is its own change, so two managers can't undo each other. */
 export async function access(who, input) {
   if (!who.perms.manage) refuse(403, "You can't manage team members.");
-  const list = (config) => ({ members: membersOf(config).map((m) => ({ ...m, owner: isOwner(m.email) })), owners: ownerEmails(), domains: companyDomains() });
+  const list = (config) => ({ members: membersOf(config).map((m) => ({ ...m, owner: isOwner(m.email) })), owners: ownerEmails(), domains: memberDomains() });
   if (input.action === 'get') return list(who.config);
-  const email = aliasOf(String(input.email || '').trim().toLowerCase()), name = String(input.name || '').trim().slice(0, 100);
+  const email = memberAs(who.config, aliasOf(String(input.email || '').trim().toLowerCase())), name = String(input.name || '').trim().slice(0, 100);
   if (!isEmail(email)) refuse(400, 'Type a full email address.');
   if (isOwner(email)) refuse(400, 'The owner always has full access. It is set in Vercel.');
   let grant = null;
   if (input.action === 'save') {
     if (!name) refuse(400, 'Type their name.');
-    if (!companyEmail(email)) refuse(400, `Only ${companyDomains().map((d) => `@${d}`).join(' and ')} addresses can sign in.`);
+    if (!canBeMember(email)) refuse(400, `Use a Gmail address or a company one: ${memberDomains().map((d) => `@${d}`).join(', ')}.`);
     try { grant = cleanGrant(input.grant); } catch (e) { refuse(400, e.message); }
     if (!permsFor({ people: { [email]: grant } }, { email }).any) refuse(400, 'Give them access to at least one page.');
   } else if (input.action !== 'remove') refuse(400, 'Unknown action.');
