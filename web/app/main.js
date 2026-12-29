@@ -1,6 +1,6 @@
 import { html, render, useEffect, useRef, useState } from '../vendor/ui.js';
 import { boot, dataReady, dataset, now, signIn, signOut, useStore } from './data.js';
-import { Btn, Dialog, Icon, ask } from './ui.js';
+import { Btn, Dialog, Icon, ask, useAway } from './ui.js';
 import { clock, stamp } from './format.js';
 import { ARCHIVED, presetOf } from '../engine/access.js';
 import { qualityChecks } from '../engine/quality.js';
@@ -24,7 +24,6 @@ const Face = ({ p, size = 40 }) => html`<span class="face" style=${`width:${size
 const roleText = (s) => (s.me.owner ? 'Owner' : { view: 'View Only', edit: 'Can Edit' }[presetOf(s.perms)] || 'Member');
 
 function useTick(ms) { const [, set] = useState(0); useEffect(() => { const t = setInterval(() => set((n) => n + 1), ms); return () => clearInterval(t); }, []); }
-function useAway(open, close) { const ref = useRef(); useEffect(() => { if (!open) return undefined; const f = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !ref.current?.contains(e.target)) close(); }; addEventListener('pointerdown', f); addEventListener('keydown', f); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', f); }; }, [open]); return ref; }
 
 const SYNC = { live: ['Live: Everything Is Saved', 'You see every change as it happens.'], saving: ['Saving…', 'Your change is on its way.'], failed: ['Not Saved', ''], offline: ['Offline', ''] };
 function Clock() {

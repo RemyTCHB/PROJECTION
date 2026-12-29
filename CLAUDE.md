@@ -125,6 +125,8 @@ sync when a rule changes.
   - A new plan is the base (any run of finished months, scaled to a quarter). Every active source has a row; Follow Up = every inactive source, no cost.
   - `isFixedCost` (setting `cost_type`; SEO sources start fixed): no spend hint, and Close The Gap leaves it alone.
   - Opens on the newest saved plan from the current quarter on; quarters are grouped by year. Check The Base flags one-time deals and costs, each with a fix.
+- Costs say "category", never "line" (owner, 2026-12-29; the CSV column is still Source). Costs and Revenues have average tiles that follow the filters, and one
+  toolbar line (`.toolbar`; less-used buttons under More).
 - `engine/lists.js`: `cost_order` (cost lines, same order every month), `dropdowns` (Revenues names offered; removing never changes a deal; an unlisted name asks first).
 - Tables are centred and never scroll sideways (owner, 2026-12-27): cards take over on small screens (`data-w`, end of `web/css/app.css`; give
   every new table cell a `data-l` label; a browser test checks every page at seven widths). Dates use `DateField` (glass calendar).

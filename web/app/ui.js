@@ -122,6 +122,8 @@ export function NumCell({ value, edited, show, onEdit, disabled, label }) {
     onKeyDown=${(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { setText(null); const t = e.target; setTimeout(() => t.blur()); } }} />`;
 }
 
+/** Close something open when you click elsewhere or press Escape. */
+export function useAway(open, close) { const ref = useRef(); useEffect(() => { if (!open) return undefined; const f = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !ref.current?.contains(e.target)) close(); }; addEventListener('pointerdown', f); addEventListener('keydown', f); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', f); }; }, [open]); return ref; }
 /** Drag rows up and down (or use the arrows). items: [[key, label]]; onMove(from, to). */
 export function SortList({ items, onMove }) {
   const [drag, setDrag] = useState(null), list = useRef();

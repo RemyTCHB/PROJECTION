@@ -7,7 +7,7 @@ export const TABLES = {
     label: 'Costs', one: 'Cost', edit: 'costs', amount: 'cost',
     fields: [
       { key: 'date', label: 'Date', type: 'date', required: true, help: 'Costs are month totals: any day in the month works.' },
-      { key: 'source', label: 'Source', type: 'pick', list: 'source', required: true, exact: true, wide: true },
+      { key: 'source', label: 'Source', shown: 'Category', type: 'pick', list: 'source', required: true, exact: true, wide: true },
       { key: 'cost', label: 'Cost', type: 'money', required: true, help: 'Type 0 when there was no charge.' }],
   },
   revenues: {
