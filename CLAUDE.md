@@ -114,7 +114,7 @@ sync when a rule changes.
   Manage Team Members. No Hub, no roles. The owner is `OWNER_EMAILS` in Vercel. Setup: `web/SETUP.md`.
 - Top tabs are Projections, Costs, Revenues only; Data Quality, Settings, Team Members, Change History and Help are in the photo menu.
 - Every source, exit and cost line has a color (`engine/colors.js`: suggestions, overridden by the `colors` setting); show names with `Chip` so a change
-  reaches everywhere. Settings lists active and inactive sources (`inactive_sources` plus any other source in the data) and Download Backup; no load, import or clear.
+  reaches everywhere. Settings has one Sources list with an active switch per row (inactive = `inactive_sources` plus any other source in the data) and Download Backup; no load, import or clear.
 - Rename (Settings; `engine/rename.js`, `/api/rename`) changes a source or cost category, an exit strategy, or a person (every role on
   Revenues and KPIs) in every row, setting and saved plan version in one transaction; a name in use is refused (never merged). The `renames` setting
   lets unsaved drafts in browsers follow. `exitNow` gives the current name of one of the app's own exits.
