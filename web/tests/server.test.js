@@ -116,6 +116,15 @@ test('a rename reaches every row, setting and saved plan; a name in use is refus
   const q2 = JSON.parse((await db().doc('projections/2028-Q2').get()).data().payload); assert.deepEqual([q2.marketing[0].source, Object.keys(q2.drivers)], [B, [B]]);
   assert.equal((await go(MGR, B, A)).status, 200); t = await text(); assert.ok(t.includes(A) && !t.includes(B));
 });
+test('exits and people can be renamed too: in deals, KPIs, lists and saved plans', async () => {
+  const go = (kind, from, to, who = MGR) => call(who, 'rename', { kind, from, to }), all = async (t) => (await db().collection(t).get()).docs.flatMap((d) => Object.values(d.data().rows || {}).map((x) => JSON.parse(x))), st = async () => (await db().doc('settings/app').get()).data();
+  await call(MGR, 'rows', { tab: 'revenues', action: 'save', rows: [{ ...deal, exit: 'Novation', acq: 'Pat Old', dispo: 'Pat Old', fus: 'Other One' }] }); await db().doc('kpis/2026-06').set({ rows: { '2026-06~aaaaaaaaaaaa': JSON.stringify({ kpi: 'Lead', created: '2026-06-01', acq: 'Pat Old', v: 1 }) } });
+  const old = { ...newProjection('2028-Q3', DEFAULT_SETTINGS), revenue: [{ block: 'main', source: 'S', exit: 'Novation Deal', p_deals: 1, p_avg: 5 }] }; await call(MGR, 'projection', { action: 'save', payload: old, base: 0 }); await db().doc('projections/2028-Q3').update({ payload: JSON.stringify(old) });  // as the old app wrote it
+  assert.equal((await go('person', 'Pat Old', 'Other One')).status, 409); assert.equal((await go('exit', 'Novation', 'Wholesale')).status, 409); assert.equal((await go('exit', 'Novation', 'Novation Deal')).status, 400); assert.equal((await go('other', 'a', 'b')).status, 400); assert.equal((await go('person', 'Pat Old', 'Pat New', MEMBER)).status, 403);
+  const p = await go('person', 'Pat Old', 'Pat New'); assert.deepEqual([p.status, p.revenues, p.kpis], [200, 1, 1]); const row = (await all('revenues')).find((r) => r.acq === 'Pat New'); assert.deepEqual([row.dispo, row.fus], ['Pat New', 'Other One']); assert.equal((await all('kpis')).find((r) => r.acq)?.acq, 'Pat New');
+  const e = await go('exit', 'Novation', 'Creative'); assert.equal(e.status, 200); assert.ok((await all('revenues')).every((r) => r.exit !== 'Novation')); const s = await st(); assert.ok(s.dropdowns.exit.includes('Creative') && !s.dropdowns.exit.includes('Novation')); assert.match(s.colors['exit|Creative'], /^#/); assert.equal(JSON.parse((await db().doc('projections/2028-Q3').get()).data().payload).revenue[0].exit, 'Creative');
+  assert.equal((await go('exit', 'Creative', 'Novation')).status, 200); assert.ok((await st()).dropdowns.exit.includes('Novation'));
+});
 test('settings are checked', async () => {
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 2, active_sources: ['PPC A'] } })).status, 200);
   assert.equal((await call(MGR, 'settings', { changes: { scale_cap: 'big' } })).status, 400); assert.equal((await call(MGR, 'settings', { changes: { other: 1 } })).status, 400);

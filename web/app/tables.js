@@ -1,6 +1,5 @@
 // Costs, Revenues and KPIs: click a cell to change it; it saves when you leave it and everyone sees it at once.
 import { TABLES, cleanRow, fingerprint, shardOf } from '../engine/rows.js';
-import { KNOWN_EXITS } from '../engine/config.js';
 import { DROPDOWNS, costOrder, dropdown } from '../engine/lists.js';
 import { leadKey } from '../engine/keys.js';
 import { groupBy, inMonths, sum, uniq } from '../engine/core.js';
@@ -150,7 +149,7 @@ export function RowsPage({ tab }) {
     <div class="tiles">${tiles.map(([l, v, about]) => html`<div class="tile" key=${l}><span class="lbl">${l}</span><b>${v}</b><small>${about}</small></div>`)}</div>
     <div class="toolbar">${can && html`<${Btn} kind="primary" icon="plus" onClick=${() => setWin({ k: 'row' })}>Add ${T.one}<//>${tab === 'costs' && html`<${Btn} icon="calendar" onClick=${() => setWin({ k: 'month' })}>Post A Month<//>`}<i class="sep"></i>`}
       ${choose('Month', 'month', [['', 'All Months'], ...monthsHere.map((m) => [m, monthLabel(m)])])}${choose(tab === 'costs' ? 'Category' : 'Source', 'source', [['', tab === 'costs' ? 'All Categories' : 'All Sources'], ...(tab === 'costs' ? [...place.keys()] : uniq(all.map((r) => r.source)).filter(Boolean).sort()).map((x) => [x, x])])}
-      ${second && choose('Exit Strategy', 'pick', [['', 'All Exits'], ...uniq([...KNOWN_EXITS, ...all.map((r) => r[second])]).filter(Boolean).sort().map((x) => [x, x])])}
+      ${second && choose('Exit Strategy', 'pick', [['', 'All Exits'], ...uniq([...dropdown(s.settings, s.raw.revenues, 'exit'), ...all.map((r) => r[second])]).filter(Boolean).map((x) => [x, x])])}
       <input class="find" type="search" value=${f.q} placeholder="Search…" aria-label="Search" onInput=${(e) => filter('q')(e.target.value)} /><span class="grow"></span>
       ${chosen.length > 0 && html`<${Btn} kind="danger" icon="trash" onClick=${() => del(chosen)}>Delete ${plural(chosen.length, 'Row')}<//>`}
       ${monthsHere.length > 1 && !filtering && !f.month && html`<${Btn} icon="down" onClick=${() => setOpen(monthsHere)}>Open All<//><${Btn} icon="up" onClick=${() => setOpen([])}>Close All<//>`}

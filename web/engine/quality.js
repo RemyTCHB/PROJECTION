@@ -14,7 +14,7 @@ const about = (r) => `${day(r.date)} · ${r.address || 'No address'} · ${r.sour
 export function qualityChecks(raw, ds, st, canCosts = true) {
   const out = [], start = st.start_date, done = new Set(st.quality_done || []), costs = raw.costs.filter((r) => r.date >= start), revs = raw.revenues.filter((r) => r.date >= start);
   const add = (code, title, why, items, extra = {}) => { const all = items.map((i) => ({ fixes: [], ...i, id: `${code}|${i.id}`.slice(0, 300) })); if (all.length) out.push({ code, title, why, ...extra, items: all.map((i) => ({ ...i, done: done.has(i.id) })) }); };
-  const edit = (tab, rows) => ({ save: { [tab]: rows } }), sources = uniq([...st.active_sources, ...raw.costs.map((r) => r.source), ...raw.revenues.map((r) => r.source)]).filter((s) => s && !st.non_marketing.includes(s)).sort(), exits = uniq([...KNOWN_EXITS, ...revs.map((r) => r.exit)]).filter(Boolean);
+  const edit = (tab, rows) => ({ save: { [tab]: rows } }), sources = uniq([...st.active_sources, ...raw.costs.map((r) => r.source), ...raw.revenues.map((r) => r.source)]).filter((s) => s && !st.non_marketing.includes(s)).sort(), exits = uniq([...(st.dropdowns?.exit || KNOWN_EXITS), ...revs.map((r) => r.exit)]).filter(Boolean);
   /** Every row and setting that uses a source name, moved to another name. */
   const rename = (from, to) => ({ save: { costs: raw.costs.filter((r) => r.source === from).map((r) => ({ ...r, source: to })), revenues: raw.revenues.filter((r) => r.source === from).map((r) => ({ ...r, source: to })) }, settings: Object.fromEntries(['active_sources', 'inactive_sources', 'non_marketing', 'payroll'].filter((k) => st[k].includes(from)).map((k) => [k, uniq(st[k].map((s) => (s === from ? to : s)))])) });
 

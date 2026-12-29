@@ -9,6 +9,7 @@ import { FOLLOW_UP, KNOWN_EXITS, RENAMED_EXITS, blockOf } from './config.js';
 import { inMonths, marketingNames, ratio, round2, sortedGroups, sum, uniq } from './core.js';
 import { addMonths, lastDay, monthLabel, monthOf, monthRange, parsePeriod, periodOf } from './periods.js';
 import { isFixedCost } from './lists.js';
+import { exitNow } from './rename.js';
 import * as classic from './plan.js';
 
 const { spread, whole } = classic, clone = (x) => structuredClone(x), add = (xs) => sum(xs, (x) => x);
@@ -90,11 +91,13 @@ function levelMonths(sources) {
   for (const s of [...sources].sort((a, b) => dealsOf(b) - dealsOf(a))) { const n = dealsOf(s), each = Math.floor(n / 3); s.deals = [each, each, each]; for (let k = n - 3 * each; k > 0; k -= 1) { const i = [0, 1, 2].filter((m) => s.deals[m] === each).reduce((a, m) => (load[m] + s.deals[m] < load[a] + s.deals[a] ? m : a)); s.deals[i] += 1; } s.deals.forEach((d, i) => { load[i] += d; }); }
   return sources;
 }
+/** A source with nothing in the base still has an exit to put its deals on. */
+const withExit = (s, st) => { if (!s.exits.length) s.exits.push({ exit: exitNow(st, 'Wholesale'), deals: 0, avg: 0 }); return s; };
 const nonRow = (source, v) => { const total = round2(v); return { source, total, even: true, cost: even(total) }; };
 /** The base repeated, ready to change. */
 export function startPlan(ds, st, period, base = defaultBase(ds, period), target = { kind: 'profit', value: null }) {
   const b = baseOf(ds, st, base, period);
-  return { v: 2, quarter_id: period.key, base, target, sources: levelMonths(Object.values(b.units).map(rowFrom)), non: st.non_marketing.map((source) => nonRow(source, b.non[source])), fixed: [] };
+  return { v: 2, quarter_id: period.key, base, target, sources: levelMonths(Object.values(b.units).map(rowFrom).map((s) => withExit(s, st))), non: st.non_marketing.map((source) => nonRow(source, b.non[source])), fixed: [] };
 }
 /** A quarter saved before the planner, or a finished quarter's actuals: same totals, split evenly over its months. */
 export function fromClassic(p, ds, period) {
@@ -137,7 +140,7 @@ export function setExitAvg(s, i, v) { s.exits[i].avg = v; s.usual = null; }
 export function addExit(s, exit) { if (!s.exits.some((e) => e.exit === exit)) s.exits.push({ exit, deals: 0, avg: round2(avgOf(s) || 0) }); }
 export function removeExit(s, i) { s.exits.splice(i, 1); if (!s.exits.length) { s.total.deals = 0; follow(s); } else { if (dealsOf(s) && !sum(s.exits, (e) => e.deals)) s.exits[0].deals = 1; placeExits(s); } }
 /** Add a source as the base has it, or empty when the base has nothing for it. */
-export function addSource(p, source, unit) { if (p.sources.some((s) => s.source === source)) return; const row = rowFrom(unit || { source, spend: 0, deals: 0, exits: [] }); if (!row.exits.length) row.exits.push({ exit: 'Wholesale', deals: 0, avg: 0 }); const fu = p.sources.findIndex((s) => s.source === FOLLOW_UP); p.sources.splice(fu < 0 || source === FOLLOW_UP ? p.sources.length : fu, 0, row); }
+export function addSource(p, source, unit, st = { renames: [] }) { if (p.sources.some((s) => s.source === source)) return; const row = withExit(rowFrom(unit || { source, spend: 0, deals: 0, exits: [] }), st); const fu = p.sources.findIndex((s) => s.source === FOLLOW_UP); p.sources.splice(fu < 0 || source === FOLLOW_UP ? p.sources.length : fu, 0, row); }
 export function setNon(n, v) { n.total = round2(Math.max(0, v)); if (n.even) n.cost = even(n.total); }
 export function setMonthNon(n, i, v) { n.cost[i] = round2(Math.max(0, v)); n.even = false; }
 /** Make the two agree: the quarter takes what the months add up to, or the months split the quarter evenly again. */

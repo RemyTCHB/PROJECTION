@@ -115,8 +115,9 @@ sync when a rule changes.
 - Top tabs are Projections, Costs, Revenues only; Data Quality, Settings, Team Members, Change History and Help are in the photo menu.
 - Every source, exit and cost line has a color (`engine/colors.js`: suggestions, overridden by the `colors` setting); show names with `Chip` so a change
   reaches everywhere. Settings lists active and inactive sources (`inactive_sources` plus any other source in the data) and Download Backup; no load, import or clear.
-- Rename (Settings; `engine/rename.js`, `/api/rename`) changes a source or cost line in every row, setting and saved plan version in one transaction; a name
-  in use is refused (never merged). The `renames` setting lets unsaved drafts in browsers follow. Exits can't be renamed there.
+- Rename (Settings; `engine/rename.js`, `/api/rename`) changes a source or cost category, an exit strategy, or a person (every role on
+  Revenues and KPIs) in every row, setting and saved plan version in one transaction; a name in use is refused (never merged). The `renames` setting
+  lets unsaved drafts in browsers follow. `exitNow` gives the current name of one of the app's own exits.
 - Projections is a live planner (`web/engine/planner.js`, `web/app/projections.js`): one plan per quarter. Rules (owner, 2026-12-28), which replace the
   one-driver-per-source model, Apply Changes and the profit-target plans above (those stay only to open older saves (`fromClassic`), Backtest and parity tests):
   - A typed number is never changed by another one. `hints` shows what the other would usually be (usual cost per deal, usual average deal); a click takes it.

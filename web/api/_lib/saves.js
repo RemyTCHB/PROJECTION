@@ -4,7 +4,7 @@ import { cleanGrant, isEmail, membersOf, permsFor } from '../../engine/access.js
 import { checkColors } from '../../engine/colors.js';
 import { checkCostType, checkDropdowns } from '../../engine/lists.js';
 import { mismatches, normalizeAny } from '../../engine/planner.js';
-import { badName, planHas, renamePlan, renameSettings, settingsHave } from '../../engine/rename.js';
+import { FIELDS, NEEDS, badName, planHas, renamePlan, renameSettings, settingsHave } from '../../engine/rename.js';
 import { pack, parseDate, unpack } from '../../engine/rows.js';
 import { FieldPath, accessDoc, aliasOf, audit, companyDomains, companyEmail, db, isOwner, ownerEmails, refuse, resolve } from './base.js';
 
@@ -58,32 +58,40 @@ export async function settings(who, input) {
   return { ok: true };
 }
 
-/** Renames a source or cost line in every cost, deal, KPI, setting and saved plan, all or nothing. An existing name is
- *  refused: that would join two sources, which can't be taken apart again. */
+/** The fields of a table document whose rows use a name, as an update that gives them the new one. */
+function renamedRows(tab, held, keys, from, to, who, at) {
+  const out = [];
+  for (const [id, text] of Object.entries(held)) { const { id: _, ...row } = unpack(tab, id, text), hit = keys.filter((k) => row[k] === from); if (hit.length) out.push(new FieldPath('rows', id), pack({ ...row, ...Object.fromEntries(hit.map((k) => [k, to])), v: row.v + 1, by: who.email, byName: who.name, at })); }
+  return out;
+}
+/** Renames a source or cost category, an exit strategy or a person in every cost, deal, setting and saved plan, all or
+ *  nothing; then in the KPIs, a month at a time, since a busy name can be on thousands of them. An existing name is refused: that would join two into one, which can't be taken apart again. */
 export async function rename(who, input) {
-  for (const k of ['settings', 'costs', 'revenues', 'projections']) if (who.perms[k] !== 'edit') refuse(403, 'Renaming changes costs, revenues, projections and settings, so you need to be able to edit all of them.');
-  const from = String(input.from || ''), to = String(input.to || '').trim().replace(/\s+/g, ' '), bad = badName(from, to); if (!from || bad) refuse(400, bad || 'Choose a name to change.');
-  return db().runTransaction(async (tx) => {
-    const at = Date.now(), ref = db().doc('settings/app'), st = { ...DEFAULT_SETTINGS, ...(await tx.get(ref)).data() }, count = { costs: 0, revenues: 0, kpis: 0, plans: 0 }, writes = [], held = {};
-    for (const tab of ['costs', 'revenues', 'kpis']) held[tab] = (await tx.get(db().collection(tab))).docs;
-    const plans = (await tx.get(db().collection('projections'))).docs, all = [...plans]; for (const d of plans) all.push(...(await tx.get(d.ref.collection('versions'))).docs);
-    let taken = settingsHave(st, to), known = settingsHave(st, from);
+  const kind = input.kind || 'source'; if (!Object.hasOwn(FIELDS, kind)) refuse(400, 'Unknown kind of name.');
+  for (const k of NEEDS[kind]) if (who.perms[k] !== 'edit') refuse(403, `Renaming this changes ${NEEDS[kind].join(', ')}, so you need to be able to edit all of them.`);
+  const from = String(input.from || ''), to = String(input.to || '').trim().replace(/\s+/g, ' '), bad = badName(from, to, kind); if (!from || bad) refuse(400, bad || 'Choose a name to change.');
+  const at = Date.now(), months = [], result = await db().runTransaction(async (tx) => {
+    months.length = 0; const ref = db().doc('settings/app'), st = { ...DEFAULT_SETTINGS, ...(await tx.get(ref)).data() }, count = { costs: 0, revenues: 0, kpis: 0, plans: 0 }, writes = [], held = {}, revenues = [];
+    for (const tab of Object.keys(FIELDS[kind])) held[tab] = (await tx.get(db().collection(tab))).docs;
+    const plans = kind === 'person' ? [] : (await tx.get(db().collection('projections'))).docs, all = [...plans]; for (const d of plans) all.push(...(await tx.get(d.ref.collection('versions'))).docs);
+    let taken = false;
     for (const [tab, docs] of Object.entries(held)) for (const d of docs) {
-      const mine = [];
-      for (const [id, text] of Object.entries(d.data().rows || {})) {
-        const row = unpack(tab, id, text); if (row.source === to) taken = true; if (row.source !== from) continue;
-        const { id: _, ...rest } = row; mine.push(new FieldPath('rows', id), pack({ ...rest, source: to, v: row.v + 1, by: who.email, byName: who.name, at })); count[tab] += 1;
-      }
-      if (mine.length) writes.push([d.ref, mine]);
+      const keys = FIELDS[kind][tab], rows = d.data().rows || {}, mine = renamedRows(tab, rows, keys, from, to, who, at); count[tab] += mine.length / 2;
+      for (const [id, text] of Object.entries(rows)) { const row = unpack(tab, id, text); if (tab === 'revenues') revenues.push(row); if (keys.some((k) => row[k] === to)) taken = true; }
+      if (mine.length) { if (tab === 'kpis') months.push(d.ref); else writes.push([d.ref, mine]); }
     }
-    for (const d of all) { const p = JSON.parse(d.data().payload); if (planHas(p, to)) taken = true; if (planHas(p, from)) { writes.push([d.ref, ['payload', JSON.stringify(renamePlan(p, from, to))]]); if (d.ref.parent.id === 'versions') count.plans += 1; } }
+    if (settingsHave(st, to, kind, revenues)) taken = true;
+    for (const d of all) { const p = JSON.parse(d.data().payload); if (planHas(p, to, kind)) taken = true; if (planHas(p, from, kind)) { writes.push([d.ref, ['payload', JSON.stringify(renamePlan(p, from, to, kind))]]); if (d.ref.parent.id === 'versions') count.plans += 1; } }
     if (taken) refuse(409, `"${to}" is already in use. Renaming would join the two for good, so choose a name nothing else has.`);
-    if (!known && !writes.length) refuse(404, `Nothing is called "${from}" any more.`);
+    if (!settingsHave(st, from, kind, revenues) && !writes.length && !months.length) refuse(404, `Nothing is called "${from}" any more.`);
     for (const [r, fields] of writes) tx.update(r, ...fields);
-    const changes = renameSettings(st, from, to); tx.set(ref, { ...changes, updated: at }, { mergeFields: [...Object.keys(changes), 'updated'] });
-    audit(tx, who, { tab: 'settings', action: 'edit', count: 1, what: `Renamed "${from}" to "${to}": ${count.costs} costs, ${count.revenues} deals, ${count.plans} saved plan versions`, items: '[]' });
+    const changes = renameSettings(st, from, to, kind, revenues); tx.set(ref, { ...changes, updated: at }, { mergeFields: [...Object.keys(changes), 'updated'] });
+    const parts = [kind === 'source' && `${count.costs} costs`, `${count.revenues} deals`, count.kpis && `${count.kpis} KPIs`, kind !== 'person' && `${count.plans} saved plan versions`].filter(Boolean);
+    audit(tx, who, { tab: 'settings', action: 'edit', count: 1, what: `Renamed "${from}" to "${to}": ${parts.join(', ')}`, items: '[]' });
     return { ok: true, to, ...count };
   });
+  await Promise.all(months.map((ref) => db().runTransaction(async (tx) => { const mine = renamedRows('kpis', (await tx.get(ref)).data()?.rows || {}, FIELDS[kind].kpis, from, to, who, at); if (mine.length) tx.update(ref, ...mine); })));
+  return result;
 }
 
 /** Team Members: the list, adding or changing one person, removing one. Each is its own change, so two managers can't undo each other. */
